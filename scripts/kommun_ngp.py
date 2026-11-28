@@ -1,0 +1,263 @@
+"""Bygger portalens datafiler för en kommun ur Lantmäteriets öppna data.
+
+Planerna kommer ur NGP (hämtade med scripts/ngp/hamta_ngp.py) och adresserna
+ur Lantmäteriets belägenhetsadresser (en zip med GeoPackage per kommun).
+Skolor hämtas från Skolverkets skolenhetsregister.
+
+Användning:
+    python3 scripts/kommun_ngp.py --kod 0380 --id uppsala \\
+        --ngp ngp-data/0380.geojson.gz --adresser belagenhetsadresser_kn0380.zip
+
+Skriver portal/k/<id>/. Koordinaterna är SWEREF 99 TM (EPSG:3006), som Lantmäteriet levererar.
+Beroenden: numpy, shapely, pyproj.
+
+NGP innehåller i första hand planer som påbörjats från 2022, så de flesta adresser
+ligger i en äldre plan som inte finns här. Portalen säger det i stället för
+"ingen detaljplan" (se ngp i KOM i portal/index.html).
+"""
+import argparse, collections, gzip, json, os, re, sqlite3, struct, tempfile, urllib.request, zipfile
+
+PORTAL = os.path.join(os.path.dirname(__file__), '..', 'portal') + '/'
+SKV = 'https://api.skolverket.se/skolenhetsregistret/v2/school-units'
+PAGAENDE = {'påbörjad': 'Påbörjad', 'samråd': 'Samråd', 'granskning': 'Granskning', 'antagen': 'Antagen',
+            'överklagad': 'Överklagad', 'tillsyn': 'Tillsyn'}
+# NGP:s plantyper översatta till de typer portalen redan förklarar (PT i index.html)
+PLANTYP = {'detaljplan': 'Detaljplan', 'stadsplan': 'Stadsplan', 'byggnadsplan': 'Byggnadsplan',
+           'avstyckningsplan': 'Avstyckningsplan'}
+NARA = 1500  # meter, samma radie som "Planerat i området" för Göteborg och Partille
+NY = '2022-01-01'
+
+
+def datum(s):
+    """NGP har enstaka felregistrerade datum (t.ex. år 0201). Visa bara rimliga."""
+    return s if s and '1850-01-01' <= s <= '2100-01-01' else ''
+
+
+def las_gpkg(zipvag):
+    """Alla punkter i första punkttabellen i GeoPackage-filen i zip-arkivet: (egenskaper, x, y, srs)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(zipvag) as z:
+            namn = [n for n in z.namelist() if n.lower().endswith('.gpkg')]
+            if not namn:
+                raise SystemExit(f'Ingen .gpkg i {zipvag}: {z.namelist()}')
+            z.extract(namn[0], tmp)
+        db = sqlite3.connect(os.path.join(tmp, namn[0]))
+        tab, kol, srs = db.execute("select c.table_name, g.column_name, g.srs_id from gpkg_contents c "
+                                   "join gpkg_geometry_columns g using(table_name) where c.data_type='features'").fetchone()
+        cols = [r[1] for r in db.execute(f'pragma table_info("{tab}")')]
+        ut = []
+        for rad in db.execute(f'select * from "{tab}"'):
+            p = dict(zip(cols, rad))
+            b = p.pop(kol)
+            if not b:
+                continue
+            flags = b[3]
+            env = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(flags >> 1) & 7]
+            wkb = b[8 + env:]
+            bo = '<' if wkb[0] == 1 else '>'
+            typ = struct.unpack(bo + 'I', wkb[1:5])[0] % 1000
+            if typ == 1:
+                x, y = struct.unpack(bo + 'dd', wkb[5:21])
+            elif typ == 4:  # multipunkt: första punkten
+                x, y = struct.unpack(bo + 'dd', wkb[9 + 5:9 + 21])
+            else:
+                continue
+            ut.append((p, x, y))
+        db.close()
+    return ut, srs, cols
+
+
+def falt(p, *namn):
+    lo = {k.lower(): v for k, v in p.items()}
+    for n in namn:
+        v = lo.get(n.lower())
+        if v not in (None, ''):
+            return str(v).strip()
+    return ''
+
+
+def adresser(zipvag):
+    rader, srs, cols = las_gpkg(zipvag)
+    if srs not in (3006, None):
+        raise SystemExit(f'Väntade SWEREF 99 TM (3006), fick {srs}')
+    ut = []
+    for p, x, y in rader:
+        gata = falt(p, 'adressomrade_faststalltnamn', 'adressomrade', 'gatunamn', 'faststalltnamn', 'adressomradesnamn')
+        nr = falt(p, 'adressplatsnummer', 'nummer', 'adressnummer')
+        bok = falt(p, 'bokstavstillagg', 'littera')
+        po = falt(p, 'postort')
+        status = falt(p, 'status', 'adressplatsstatus').lower()
+        if not gata or status in ('avregistrerad', 'gällande ej', 'reserverad'):
+            continue
+        ut.append((gata, (nr + bok).strip(), round(x), round(y), po))
+    if not ut:
+        raise SystemExit(f'Hittade inga adresser. Kolumner i filen: {cols}')
+    # samma adress kan finnas två gånger (t.ex. entréer); behåll den första
+    sett, unika = set(), []
+    for a in ut:
+        if (a[0], a[1]) not in sett:
+            sett.add((a[0], a[1]))
+            unika.append(a)
+    return unika
+
+
+def planer(ngpvag):
+    from shapely.geometry import shape
+    with gzip.open(ngpvag, 'rt', encoding='utf-8') as f:
+        feats = json.load(f)['features']
+    plan, best = {}, []
+    for f in feats:
+        p = f['properties']
+        typ = (p.get('feature') or {}).get('typ')
+        dp = p.get('detaljplan') or {}
+        if not f.get('geometry'):
+            continue
+        g = shape(f['geometry'])
+        if not g.is_valid:
+            g = g.buffer(0)
+        if typ == 'detaljplan':
+            plan[dp.get('objektidentitet') or f['id']] = (dp, g)
+        elif g.geom_type in ('Polygon', 'MultiPolygon'):
+            pb = p.get('planbestammelse') or {}
+            text = (pb.get('bestammelseformulering') or '').strip()
+            if text and dp.get('status') == 'laga kraft':
+                best.append((dp.get('objektidentitet'), typ, pb.get('kategori') or '', text, g))
+    return plan, best
+
+
+def skolor(kod):
+    from pyproj import Transformer
+    T = Transformer.from_crs(4326, 3006, always_xy=True)
+    d = json.load(urllib.request.urlopen(f'{SKV}?municipality_code={kod}', timeout=60))
+    ut = []
+    for u in d['data']['attributes']:
+        if u['status'] != 'AKTIV':
+            continue
+        c = u['schoolUnitCode']
+        a = json.load(urllib.request.urlopen(f'{SKV}/{c}', timeout=60))['data']['attributes']
+        ad = [x for x in a.get('addresses', []) if x.get('type') == 'BESOKSADRESS' and x.get('geoCoordinates')]
+        if not ad:
+            continue
+        g = ad[0]['geoCoordinates']
+        x, y = T.transform(float(g['longitude']), float(g['latitude']))
+        tp = a.get('schoolTypes') or []
+        stp = a.get('schoolTypeProperties') or {}
+        grades = (stp.get('gr') or stp.get('grs') or {}).get('grades') or []
+        kind = 'gy' if ('GY' in tp or 'GYS' in tp) and 'GR' not in tp and 'GRS' not in tp else ('gr' if ('GR' in tp or 'GRS' in tp or 'FKLASS' in tp) else 'ovr')
+        if kind == 'ovr':
+            continue
+        ut.append([a.get('displayName') or a.get('schoolName'), round(x), round(y), kind,
+                   (('F–' + grades[-1]) if 'FKLASS' in tp and grades else (grades[0] + '–' + grades[-1] if grades else '')),
+                   ad[0].get('streetAddress', ''), c, 1 if 'GRS' in tp or 'GYS' in tp else 0])
+    return ut
+
+
+def bygg(a):
+    import numpy as np, shapely
+    from shapely.geometry import mapping
+    ut = os.path.join(PORTAL, 'k', a.id) + '/'
+    os.makedirs(ut + 'm', exist_ok=True)
+
+    adr = adresser(a.adresser)
+    pts = shapely.points(np.array([[x[2], x[3]] for x in adr], dtype=float))
+    plan, best = planer(a.ngp)
+
+    # gällande planer: vilka adresspunkter ligger i dem
+    gall = [(k, dp, g) for k, (dp, g) in plan.items() if dp.get('status') == 'laga kraft']
+    cov = collections.defaultdict(set)
+    if gall:
+        ai, gi = shapely.STRtree([g for _, _, g in gall]).query(pts, predicate='intersects')
+        for i, j in zip(ai, gi):
+            cov[int(i)].add(int(j))
+    used = sorted({j for v in cov.values() for j in v})
+    remap = {j: n for n, j in enumerate(used)}
+    ptab = []
+    for j in used:
+        _, dp, _ = gall[j]
+        # [beteckning, typ, namn, plankarta, planbeskrivning, laga kraft]. Dokumenten i NGP kräver
+        # inloggning, så portalen länkar inte till dem.
+        ptab.append([dp.get('beteckning') or '', PLANTYP.get(dp.get('typ'), 'Detaljplan'), (dp.get('namn') or '').strip(),
+                     '', '', datum(dp.get('datumLagakraft'))])
+
+    # planbestämmelser som täcker adresspunkten, med unika texter
+    btxt, bidx, bcov = [], {}, collections.defaultdict(list)
+    if best:
+        ai, gi = shapely.STRtree([b[4] for b in best]).query(pts, predicate='intersects')
+        for i, j in zip(ai, gi):
+            _, typ, kat, text, _ = best[int(j)]
+            key = (kat, text)
+            if key not in bidx:
+                bidx[key] = len(btxt)
+                btxt.append([kat, text, 1 if typ == 'användningsbestämmelse' else 0])
+            if bidx[key] not in bcov[int(i)]:
+                bcov[int(i)].append(bidx[key])
+
+    # pågående planer och nya planer (från 2022) -> framtid.json, "Planerat i området"
+    fut, fgeo = [], []
+    for k, (dp, g) in plan.items():
+        st = dp.get('status')
+        lk = datum(dp.get('datumLagakraft'))
+        if st in PAGAENDE:
+            t, b = PAGAENDE[st], ('Påbörjad ' + datum(dp.get('datumPaborjat'))) if datum(dp.get('datumPaborjat')) else ''
+        elif st == 'laga kraft' and lk >= NY:
+            t, b = 'Laga kraft ' + lk, ''
+        else:
+            continue
+        gs = g.simplify(2)
+        fut.append({'n': (dp.get('namn') or dp.get('beteckning') or 'Detaljplan').strip(), 'k': 'Detaljplan',
+                    't': t, 'b': b, 'a': '',
+                    'g': json.loads(json.dumps(mapping(gs), default=list), parse_float=lambda s: round(float(s)))})
+        fgeo.append(g)
+    ftree = shapely.STRtree(fgeo) if fgeo else None
+
+    E0, N0 = min(x[2] for x in adr), min(x[3] for x in adr)
+    streets = collections.OrderedDict()
+    order = sorted(enumerate(adr), key=lambda t: (t[1][0].lower(), int(re.match(r'\d*', t[1][1]).group() or 0), t[1][1]))
+    for i, x in order:
+        streets.setdefault(x[0], []).append((i, [x[1], x[2] - E0, x[3] - N0] + sorted(remap[j] for j in cov.get(i, []))))
+    seq = [i for rows in streets.values() for i, _ in rows]
+    s_out = []
+    for name, rows in streets.items():
+        po = collections.Counter(adr[i][4] for i, _ in rows).most_common(1)[0][0]
+        s_out.append([name, [r for _, r in rows], po])
+    json.dump({'o': [E0, N0], 's': s_out}, open(ut + 'adresser.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    json.dump({'pfx': '', 'p': ptab, 'b': btxt}, open(ut + 'planer.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    json.dump({'src': f'Lantmäteriet, detaljplaner i Nationella geodataplattformen (NGP), kommunkod {a.kod}, hämtade {a.hamtad}',
+               'url': '', 'f': fut}, open(ut + 'framtid.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+
+    rows = []
+    for i in seq:
+        fids = []
+        if ftree is not None:
+            for j in ftree.query(pts[i].buffer(NARA), predicate='intersects'):
+                fids += [int(j), round(fgeo[int(j)].distance(pts[i]))]
+        # samma kolumner som Göteborg och Partille; det som saknas är -1 eller null.
+        # Kolumn 17 är planbestämmelser som täcker punkten (index i planer.json "b").
+        rows.append([-1, -1, None, None, -1, None, None, None, None, None, None, fids,
+                     None, None, -1, -1, None, bcov.get(i, [])])
+    B = 5000
+    for f in os.listdir(ut + 'm'):
+        os.remove(ut + 'm/' + f)
+    for s in range(0, len(rows), B):
+        json.dump(rows[s:s + B], open(f'{ut}m/{s // B}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    gm = json.load(open(PORTAL + 'miljo-meta.json'))
+    meta = {k: gm[k] for k in ('leqb', 'maxb', 'radon')}
+    meta.update({'cols': gm['cols'] + ['geoteknik', 'bestammelser'], 'block': B})
+    json.dump(meta, open(ut + 'miljo-meta.json', 'w'), ensure_ascii=False)
+
+    sk = [] if a.utan_skolor else skolor(a.kod)
+    json.dump({'stops': [], 'schools': sk, 'pre': [], 'shops': [], 'pharm': []},
+              open(ut + 'service.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    print(f'{a.id}: {len(adr)} adresser, {len(cov)} i en plan ur NGP, {len(ptab)} planer, '
+          f'{len(btxt)} bestämmelser, {len(fut)} nya eller pågående planer, {len(sk)} skolor')
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--kod', required=True)
+    ap.add_argument('--id', required=True, help='mappnamn under portal/k/, t.ex. uppsala')
+    ap.add_argument('--ngp', required=True)
+    ap.add_argument('--adresser', required=True)
+    ap.add_argument('--hamtad', default='2026-11-28')
+    ap.add_argument('--utan-skolor', action='store_true')
+    bygg(ap.parse_args())
