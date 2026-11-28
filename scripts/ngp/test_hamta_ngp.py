@@ -61,6 +61,13 @@ class Server(http.server.BaseHTTPRequestHandler):
             self.svara(200, {'access_token': 'tok123', 'expires_in': 3600})
 
     def do_GET(self):
+        if self.path.startswith('/fil/'):
+            # nedladdningsservern vill ha nyckel och hemlighet som Basic auth
+            if self.headers.get('Authorization') != 'Basic ' + base64.b64encode(b'k:s').decode():
+                return self.svara(401, {})
+            self.send_response(200)
+            self.end_headers()
+            return self.wfile.write(b'PK-innehall')
         if self.headers.get('Authorization') != Server.krav:
             return self.svara(401, {'message': 'Invalid Credentials'})
         u = urlparse(self.path)
@@ -74,6 +81,9 @@ class Server(http.server.BaseHTTPRequestHandler):
             if sida + 1 < len(alla):
                 d['links'].append({'rel': 'next', 'href': f'{bas}/collections?sida={sida + 1}'})
             return self.svara(200, d)
+        if u.path.startswith('/stac/'):
+            kod = u.path.split('/')[-1]
+            return self.svara(200, {'id': kod, 'assets': {'data': {'href': f'{bas}/fil/adr_kn{kod}.zip'}}})
         if u.path.startswith('/collections/') and u.path.endswith('/items'):
             kid = u.path.split('/')[2]
             feats = OBJEKT[kid]
@@ -128,6 +138,14 @@ class Test(unittest.TestCase):
         self.assertEqual(set(self.las_tackning(ut)), {'1402'})
         with open(os.path.join(ut, 'kommuner.json'), encoding='utf-8') as f:
             self.assertEqual(len(json.load(f)), 2)
+
+    def test_adresser(self):
+        Server.krav = 'Bearer tok123'
+        ut = tempfile.mkdtemp()
+        hamta_ngp.adresser(hamta_ngp.Inloggning({'LM_CONSUMER_KEY': 'k', 'LM_CONSUMER_SECRET': 's'}, self.bas + '/token'),
+                           ['0380'], ut, {'LM_CONSUMER_KEY': 'k', 'LM_CONSUMER_SECRET': 's'}, stac=self.bas + '/stac/')
+        with open(os.path.join(ut, 'adr_kn0380.zip'), 'rb') as f:
+            self.assertEqual(f.read(), b'PK-innehall')
 
     def test_utan_inloggning(self):
         with self.assertRaises(SystemExit):

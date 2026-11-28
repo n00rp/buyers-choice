@@ -4,6 +4,7 @@ Användning:
     python scripts/ngp/hamta_ngp.py                    # alla kommuner som levererar
     python scripts/ngp/hamta_ngp.py --kommuner 1480,1402
     python scripts/ngp/hamta_ngp.py --bara-lista       # bara vilka kommuner som finns
+    python scripts/ngp/hamta_ngp.py --adresser 0380,0580   # adressfiler per kommun
 
 Skriptet behöver bara Pythons standardbibliotek, så det går att köra på
 Windows utan att installera något.
@@ -166,6 +167,45 @@ def sammanstall(features):
     }
 
 
+STAC = 'https://api.lantmateriet.se/stac-vektor/v1/collections/belagenhetsadresser/items/'
+
+
+def hamta_fil(url, inl, mal, env=os.environ):
+    """Laddar ned en fil från Lantmäteriets nedladdningsserver. Den vill ha Basic auth, så
+    först provas OAuth-token, sedan nyckel och hemlighet, sedan Geotorget-kontot."""
+    forslag = []
+    nyckel, hemlis = env.get('LM_CONSUMER_KEY'), env.get('LM_CONSUMER_SECRET')
+    if nyckel and hemlis:
+        forslag += [('token', inl.huvud()),
+                    ('nyckel och hemlighet', 'Basic ' + base64.b64encode(f'{nyckel}:{hemlis}'.encode()).decode())]
+    anv, lsn = env.get('LM_ANVANDARE'), env.get('LM_LOSENORD')
+    if anv and lsn:
+        forslag.append(('Geotorget-kontot', 'Basic ' + base64.b64encode(f'{anv}:{lsn}'.encode()).decode()))
+    for namn, huvud in forslag:
+        req = urllib.request.Request(url, headers={'Authorization': huvud})
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r, open(mal, 'wb') as f:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+            print(f'  hämtad med {namn}: {mal} ({os.path.getsize(mal) // 1024} kB)')
+            return True
+        except urllib.error.HTTPError as e:
+            print(f'  {namn}: HTTP {e.code}', file=sys.stderr)
+    return False
+
+
+def adresser(inl, koder, ut, env=os.environ, stac=STAC):
+    for kod in koder:
+        item = hamta_json(stac + kod, inl)
+        url = item['assets']['data']['href']
+        print(f'{kod}: {url}')
+        if not hamta_fil(url, inl, os.path.join(ut, os.path.basename(url)), env):
+            sys.exit('Nedladdningen godtogs inte. Prenumererar du på STAC-vektor i API-portalen?')
+
+
 KOLUMNER = ['kod', 'namn', 'planer', 'planbestammelser', 'laga_kraft', 'pagaende',
             'laga_kraft_fore_2022', 'paborjade_fran_2022', 'aldre_plantyp', 'tidigaste_laga_kraft']
 
@@ -175,9 +215,12 @@ def main(argv=None, env=os.environ, bas=BAS, token_url=TOKEN_URL):
     ap.add_argument('--ut', default='ngp-data')
     ap.add_argument('--kommuner', help='kommunkoder, kommaseparerade (standard: alla)')
     ap.add_argument('--bara-lista', action='store_true')
+    ap.add_argument('--adresser', help='kommunkoder att hämta adressfiler för, kommaseparerade')
     a = ap.parse_args(argv)
     os.makedirs(a.ut, exist_ok=True)
     inl = Inloggning(env, token_url)
+    if a.adresser:
+        return adresser(inl, a.adresser.split(','), a.ut, env)
 
     alla = kommuner(inl, bas)
     with open(os.path.join(a.ut, 'kommuner.json'), 'w', encoding='utf-8') as f:
