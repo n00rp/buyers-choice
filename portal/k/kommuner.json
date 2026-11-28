@@ -1,5 +1,47 @@
 [
  {
+  "id": "helsingborg",
+  "namn": "Helsingborg",
+  "kommun": "Helsingborgs stad",
+  "kod": "1283",
+  "org": "Helsingborgs stad",
+  "ngp": 0,
+  "har": {},
+  "hamtad": "2026-11-28",
+  "karta": "https://helsingborg.se/",
+  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+  "kt": {
+   "b-map-src": "Adresspunkter ur Helsingborgs stads adressregister. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.",
+   "b-plan-src": "Källa: Helsingborgs stad, gällande detaljplaneområden (öppna data, CC BY 4.0). Staden publicerar planernas gränser och beteckning, inte plantyp, namn eller plankarta. Fråga staden om plankartan. Adresspunkten har jämförts med planernas gränser.",
+   "b-miljo-lead": "Vatten och mark vid adresspunkten, så långt Helsingborgs stad har öppna data per adress.",
+   "b-fut-lead": "Planerade projekt och pågående detaljplaner i närheten.",
+   "b-fut-note": "<b>Pågående detaljplaner</b> finns som öppna data från Helsingborgs stad men ingår inte i portalen än.",
+   "b-kallor": [
+    [
+     "Adresser och fastigheter",
+     "Helsingborgs stad, öppna data (CC BY 4.0)"
+    ],
+    [
+     "Gällande detaljplaner",
+     "Helsingborgs stad, gällande detaljplaneområden (CC BY 4.0)"
+    ],
+    [
+     "Förskolor",
+     "Helsingborgs stad, förskolor (CC BY 4.0)"
+    ],
+    [
+     "Skolor",
+     "Skolverkets skolenhetsregister, aktiva skolenheter"
+    ],
+    [
+     "Fastighetsavgift",
+     "Skatteverket, belopp och procent för inkomståret 2026"
+    ]
+   ]
+  },
+  "b": 256600000
+ },
+ {
   "id": "gavle",
   "namn": "Gävle",
   "kommun": "Gävle kommun",
