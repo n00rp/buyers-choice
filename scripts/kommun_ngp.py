@@ -5,10 +5,13 @@ ur Lantmäteriets belägenhetsadresser (en zip med GeoPackage per kommun).
 Skolor hämtas från Skolverkets skolenhetsregister.
 
 Användning:
-    python3 scripts/kommun_ngp.py --kod 0380 --id uppsala \\
+    python3 scripts/kommun_ngp.py --kod 0380 --id uppsala --namn Uppsala --kommun "Uppsala kommun" \\
+        --karta https://www.uppsala.se/ \\
         --ngp ngp-data/0380.geojson.gz --adresser belagenhetsadresser_kn0380.zip
+    python3 scripts/kommun_ngp.py --bara-index      # bygger bara om sökindexet
 
-Skriver portal/k/<id>/. Koordinaterna är SWEREF 99 TM (EPSG:3006), som Lantmäteriet levererar.
+Skriver portal/k/<id>/, lägger in kommunen i portal/k/kommuner.json och bygger om
+sökindexet portal/k/sok/. Portalen laddar en sådan kommun först när någon söker där. Koordinaterna är SWEREF 99 TM (EPSG:3006), som Lantmäteriet levererar.
 Beroenden: numpy, shapely, pyproj.
 
 NGP innehåller i första hand planer som påbörjats från 2022, så de flesta adresser
@@ -26,6 +29,8 @@ PLANTYP = {'detaljplan': 'Detaljplan', 'stadsplan': 'Stadsplan', 'byggnadsplan':
            'avstyckningsplan': 'Avstyckningsplan'}
 NARA = 1500  # meter, samma radie som "Planerat i området" för Göteborg och Partille
 NY = '2022-01-01'
+KSTEG = 200000  # adressnumren för kommun <kod> börjar på kod * KSTEG (samma som KSTEG i index.html)
+SAKNAS = 'trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark'
 
 
 def datum(s):
@@ -245,19 +250,67 @@ def bygg(a):
     meta.update({'cols': gm['cols'] + ['geoteknik', 'bestammelser'], 'block': B})
     json.dump(meta, open(ut + 'miljo-meta.json', 'w'), ensure_ascii=False)
 
+    if len(adr) >= KSTEG:
+        raise SystemExit(f'{len(adr)} adresser får inte plats före nästa kommuns nummer ({KSTEG})')
     sk = [] if a.utan_skolor else skolor(a.kod)
     json.dump({'stops': [], 'schools': sk, 'pre': [], 'shops': [], 'pharm': []},
               open(ut + 'service.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     print(f'{a.id}: {len(adr)} adresser, {len(cov)} i en plan ur NGP, {len(ptab)} planer, '
           f'{len(btxt)} bestämmelser, {len(fut)} nya eller pågående planer, {len(sk)} skolor')
 
+    lista = PORTAL + 'k/kommuner.json'
+    alla = [k for k in (json.load(open(lista, encoding='utf-8')) if os.path.exists(lista) else []) if k['id'] != a.id]
+    alla.append({'id': a.id, 'namn': a.namn, 'kommun': a.kommun, 'kod': a.kod, 'b': int(a.kod) * KSTEG,
+                 'hamtad': a.hamtad, 'karta': a.karta, 'saknas': SAKNAS})
+    json.dump(sorted(alla, key=lambda k: k['kod']), open(lista, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    sokindex()
+
+
+def fold(t):
+    """Samma som fold() i index.html."""
+    t = str(t).lower()
+    for a, b in (('å', 'a'), ('ä', 'a'), ('à', 'a'), ('ö', 'o'), ('é', 'e'), ('è', 'e'), ('ü', 'u')):
+        t = t.replace(a, b)
+    return re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9 ]+', ' ', t)).strip()
+
+
+def sokindex():
+    """Gatunamn i alla kommuner i kommuner.json, uppdelade på de två första bokstäverna i varje ord."""
+    lista = PORTAL + 'k/kommuner.json'
+    if not os.path.exists(lista):
+        return
+    sh = collections.defaultdict(list)
+    for k in json.load(open(lista, encoding='utf-8')):
+        d = json.load(open(PORTAL + f"k/{k['id']}/adresser.json", encoding='utf-8'))
+        for name, rows, po in d['s']:
+            for key in {w[:2] for w in fold(name).split(' ') if len(w) >= 2}:
+                sh[key].append([name, k['id'], po, len(rows)])
+    ut = PORTAL + 'k/sok/'
+    os.makedirs(ut, exist_ok=True)
+    for f in os.listdir(ut):
+        os.remove(ut + f)
+    for key, rows in sh.items():
+        json.dump(rows, open(f'{ut}{key}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print('sökindex', len(sh), 'filer')
+
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--kod', required=True)
-    ap.add_argument('--id', required=True, help='mappnamn under portal/k/, t.ex. uppsala')
-    ap.add_argument('--ngp', required=True)
-    ap.add_argument('--adresser', required=True)
+    ap.add_argument('--kod')
+    ap.add_argument('--id', help='mappnamn under portal/k/, t.ex. uppsala')
+    ap.add_argument('--namn', help='kort namn i portalen, t.ex. Uppsala')
+    ap.add_argument('--kommun', help='t.ex. Uppsala kommun')
+    ap.add_argument('--karta', help='kommunens webbplats', default='')
+    ap.add_argument('--ngp')
+    ap.add_argument('--adresser')
     ap.add_argument('--hamtad', default='2026-11-28')
     ap.add_argument('--utan-skolor', action='store_true')
-    bygg(ap.parse_args())
+    ap.add_argument('--bara-index', action='store_true')
+    a = ap.parse_args()
+    if a.bara_index:
+        sokindex()
+    else:
+        for x in ('kod', 'id', 'namn', 'kommun', 'ngp', 'adresser'):
+            if not getattr(a, x):
+                ap.error(f'--{x} behövs')
+        bygg(a)

@@ -1604,34 +1604,62 @@ const KOM=[
   {id:"partille",namn:"Partille",dir:"k/partille/",org:"Partille kommun",hamtad:"2026-11-27",har:{vagar:1,geoteknik:1,projekt:1},
    karta:"https://geodata.partille.se/portal/apps/experiencebuilder/experience/?id=474d7df7acca4470aa21f7092a467c70",
    plansida:"https://www.partille.se/bygga-bo--miljo/samhallsplanering/pagaende-detaljplanering/",
-   saknas:"trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark"},
-  /* kommuner med planer ur Lantmäteriets NGP. Där finns främst planer påbörjade från 2022, så de flesta
-     adresser ligger i en äldre plan som inte finns i underlaget (ngp:1). Byggs av scripts/kommun_ngp.py. */
-  {id:"uppsala",namn:"Uppsala",dir:"k/uppsala/",org:"Lantmäteriet",kommun:"Uppsala kommun",kod:"0380",hamtad:"2026-11-28",ngp:1,har:{},
-   karta:"https://www.uppsala.se/",saknas:"trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark"},
-  {id:"linkoping",namn:"Linköping",dir:"k/linkoping/",org:"Lantmäteriet",kommun:"Linköpings kommun",kod:"0580",hamtad:"2026-11-28",ngp:1,har:{},
-   karta:"https://www.linkoping.se/",saknas:"trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark"}];
+   saknas:"trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark"}];
 /* text när en NGP-kommuns adress inte ligger i någon plan i underlaget */
 const NGP_LUCKA=K=>`${K.kommun} har inte lämnat sina äldre detaljplaner till Lantmäteriet. Adressen ligger troligen i en äldre plan som gäller. Kommunen kan svara på vilken.`;
-const KN=KOM.map(k=>k.namn).join(" eller ");
+/* kommuner som laddas först när någon söker där står i k/kommuner.json, med en fast början (b) för
+   adressnumren så att länkarna #a<nummer> inte ändras när fler kommuner läggs till. Sökindex per
+   ordbörjan i k/sok/<två bokstäver>.json. Byggs av scripts/kommun_ngp.py. */
+const KSTEG=200000;
+let KN=KOM.map(k=>k.namn).join(" eller ");
 const kom=a=>KOM[a.km];
+const getJSON=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u);return r.json();});
+/* lägger in en kommuns adresser i D från adressnummer K.base */
+function fillKom(DD,km,[a,p,s]){const K=KOM[km],[E0,N0]=a.o,base=K.base;let n=base;K.P=p.p;K.PFX=p.pfx;K.B=p.b||[];K.S=s;
+  a.s.forEach(([name,rows,po])=>{const first=n,si=DD.ST.length;
+    rows.forEach(r=>{DD.A[n]={l:r[0]?name+" "+r[0]:name,s:si,km,li:n-base,nr:fold(r[0]).replace(/ /g,""),e:r[1]+E0,n:r[2]+N0,p:r.slice(3)};n++;});
+    const f=fold(name);DD.ST.push({name,f,first,count:rows.length,km,po:po||K.namn});(DD.SM[f.replace(/ /g,"")]=DD.SM[f.replace(/ /g,"")]||[]).push(si);});
+  K.count=n-base;K.loaded=true;}
+const komFiles=K=>Promise.all(["adresser.json","planer.json","service.json"].map(f=>getJSON(K.dir+f)));
 function loadData(){
   if(Dp)return Dp;
-  const get=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u);return r.json();});
   /* en kommun vars filer inte går att läsa hoppas över, så att resten av portalen fungerar */
   const TOM=[{o:[0,0],s:[]},{pfx:"",p:[]},{stops:[],schools:[],pre:[],shops:[],pharm:[]}];
-  Dp=Promise.all(KOM.map((K,i)=>Promise.all(["adresser.json","planer.json","service.json"].map(f=>get(K.dir+f))).catch(e=>{if(!i)throw e;return TOM;}))).then(all=>{
-    const A=[],ST=[],SM={};
-    all.forEach(([a,p,s],km)=>{const K=KOM[km],[E0,N0]=a.o,base=A.length;K.base=base;K.P=p.p;K.PFX=p.pfx;K.B=p.b||[];K.S=s;
-      a.s.forEach(([name,rows,po],si0)=>{const first=A.length,si=ST.length;
-        rows.forEach(r=>A.push({l:r[0]?name+" "+r[0]:name,s:si,km,li:A.length-base,nr:fold(r[0]).replace(/ /g,""),e:r[1]+E0,n:r[2]+N0,p:r.slice(3)}));
-        const f=fold(name);ST.push({name,f,first,count:rows.length,km,po:po||K.namn});(SM[f.replace(/ /g,"")]=SM[f.replace(/ /g,"")]||[]).push(si);});
-      K.count=A.length-base;});
-    D={A,ST,SM,full:A.findIndex(x=>x.l===FULL_LABEL&&x.km===0)};return D;});
+  Dp=getJSON("k/kommuner.json").catch(()=>[]).then(extra=>{
+    extra.forEach(e=>{if(!KOM.some(K=>K.id===e.id))KOM.push(Object.assign({dir:"k/"+e.id+"/",org:"Lantmäteriet",ngp:1,har:{},lazy:true,base:e.b},e));});
+    KN=KOM.length>4?"portalens kommuner":KOM.map(k=>k.namn).join(" eller ");
+    const eager=KOM.map((K,i)=>i).filter(i=>!KOM[i].lazy);
+    return Promise.all(eager.map(i=>komFiles(KOM[i]).catch(e=>{if(!i)throw e;return TOM;}))).then(all=>{
+      const DD={A:[],ST:[],SM:{},full:-1};let base=0;
+      eager.forEach((km,j)=>{KOM[km].base=base;fillKom(DD,km,all[j]);base+=KOM[km].count;});
+      const G=KOM[0];for(let k=G.base;k<G.base+G.count;k++)if(DD.A[k].l===FULL_LABEL){DD.full=k;break;}
+      D=DD;
+      /* kommuner som behövs för länken eller för sparade jämförelser laddas innan sidan visas */
+      const need=new Set(),h=decodeURIComponent((location.hash||"").slice(1));
+      (h.match(/\d+/g)||[]).forEach(x=>{const km=komAt(+x);if(km>=0)need.add(km);});
+      try{(JSON.parse(localStorage.getItem("bc-cmp")||"[]")||[]).forEach(l=>{const m=String(l).match(/^([^:]+):/),km=m?KOM.findIndex(K=>K.namn===m[1]):-1;if(km>=0)need.add(km);});}catch(e){}
+      return Promise.all([...need].map(km=>loadKom(km).catch(()=>{}))).then(()=>D);});});
   Dp.catch(()=>{Dp=null;});
   return Dp;
 }
-const idxOf=l=>{if(!D)return -1;const m=l.match(/^([A-ZÅÄÖ][a-zåäö]+):(.+)$/),km=m?KOM.findIndex(K=>K.namn===m[1]):0;const t=m?m[2]:l;return D.A.findIndex(x=>x.l===t&&x.km===km);};
+/* index i KOM för den kommun som adressnumret k hör till, om den inte är laddad än */
+const komAt=k=>KOM.findIndex(K=>K.lazy&&!K.loaded&&k>=K.base&&k<K.base+KSTEG);
+const KP={};
+function loadKom(km){const K=KOM[km];if(!K.lazy||K.loaded)return Promise.resolve(D);
+  return KP[km]||(KP[km]=komFiles(K).then(f=>{fillKom(D,km,f);return D;},e=>{delete KP[km];throw e;}));}
+/* säkerställer att adresserna ks finns i D */
+const ensureA=ks=>Promise.all(ks.map(komAt).filter(km=>km>=0).map(km=>loadKom(km).catch(()=>{}))).then(()=>D);
+const idxOf=l=>{if(!D)return -1;const m=l.match(/^([A-ZÅÄÖ][a-zåäö]+):(.+)$/),km=m?KOM.findIndex(K=>K.namn===m[1]):0;const t=m?m[2]:l,K=KOM[km];
+  if(!K||!K.count)return -1;for(let k=K.base;k<K.base+K.count;k++)if(D.A[k]&&D.A[k].l===t)return k;return -1;};
+/* gator i kommuner som inte är laddade än, ur sökindexet k/sok/<två bokstäver>.json */
+const SOKC={};
+function lazyStreets(q){if(!KOM.some(K=>K.lazy&&!K.loaded))return Promise.resolve(null);
+  const f=fold(q),m=f.match(/^(.*?[a-z])\s*(\d+\s?[a-z]?)?$/);if(!m)return Promise.resolve(null);const sq=m[1],key=sq.slice(0,2);
+  if(!/^[a-z0-9åäöéü]{2}$/.test(key))return Promise.resolve(null);
+  return (SOKC[key]||(SOKC[key]=getJSON("k/sok/"+encodeURIComponent(key)+".json").catch(()=>[]))).then(rows=>{const out=[];
+    for(const [name,id,po,count] of rows){const km=KOM.findIndex(K=>K.id===id);if(km<0||KOM[km].loaded)continue;const nf=fold(name),i=nf.indexOf(sq);
+      if(i===0||(i>0&&nf[i-1]===" "))out.push({name,f:nf,km,po:po||KOM[km].namn,count,lazy:true,exact:nf===sq});}
+    return {sq,nr:!!m[2],rows:out};});}
 const hashFor=k=>k===D.full?"#oversikt":"#a"+k;
 
 /* sökning: gatunamn (från ordets början) + valfritt nummer */
@@ -1680,20 +1708,28 @@ function makeAC(form,input,list,opts={}){
     if(msg){list.innerHTML=`<li class="msg" role="presentation">${msg}</li>`;open(true);return;}
     if(!items.length){open(false);return;}
     list.innerHTML=items.map((it,i)=>{const id=list.id+"-"+i;
-      if(it.st)return `<li id="${id}" role="option" data-i="${i}" aria-selected="${i===sel}"><span class="t">${esc(it.st.name)}</span><span class="k">${it.st.count} adresser · ${esc(it.st.po)}</span></li>`;
+      if(it.st)return `<li id="${id}" role="option" data-i="${i}" aria-selected="${i===sel}"><span class="t">${esc(it.st.name)}</span><span class="k">${it.st.count} adresser · ${esc(it.st.po)}${it.st.po!==KOM[it.st.km].namn?", "+esc(KOM[it.st.km].namn):""}</span></li>`;
       const a=D.A[it.k],full=it.k===D.full;
       return `<li id="${id}" role="option" data-i="${i}" aria-selected="${i===sel}"><span class="t">${esc(a.l)}</span><span class="k${full?" full":""}">${full?"Full rapport":esc(D.ST[a.s].po)}</span></li>`;}).join("");
     if(sel>=0)input.setAttribute("aria-activedescendant",list.id+"-"+sel);else input.removeAttribute("aria-activedescendant");
     open(true);};
   const say=t=>{msg=t;items=[];sel=-1;render();};
-  const update=()=>{msg="";const v=input.value;
+  let lzSeq=0;
+  const update=()=>{msg="";const v=input.value,seq=++lzSeq;
     if(looksUrl(v)){say(opts.onPick?"Sök på adressen här. En annonslänk kopplar du i rapporten för adressen.":"Tryck Enter för att koppla annonslänken.");return;}
     if(fold(v).length<2){items=[];render();return;}
     if(!D){say("Laddar adresserna …");loadData().then(update,()=>say("Adresserna kunde inte laddas. Ladda om sidan och försök igen."));return;}
     items=searchAddr(v);sel=items.length?0:-1;
-    if(!items.length){say(`Ingen adress i ${KN} matchar. Prova gatunamn och nummer, t.ex. Linnégatan 20.`);return;}
-    render();};
+    const none=()=>say(`Ingen adress i ${KN} matchar. Prova gatunamn och nummer, t.ex. Linnégatan 20.`);
+    if(items.length)render();
+    lazyStreets(v).then(r=>{if(seq!==lzSeq||!r||!r.rows.length){if(seq===lzSeq&&!items.length)none();return;}
+      /* gatan finns i högst två oladdade kommuner och användaren har skrivit nummer eller hela namnet: ladda dem direkt */
+      const ex=r.rows.filter(x=>x.exact),kms=[...new Set((ex.length?ex:r.rows).map(x=>x.km))];
+      if((r.nr||ex.length)&&kms.length<=2){if(!items.length)say("Laddar adresserna …");Promise.all(kms.map(loadKom)).then(()=>{if(seq===lzSeq)update();},()=>{if(seq===lzSeq&&!items.length)none();});return;}
+      const extra=r.rows.sort((a,b)=>(b.exact-a.exact)||a.f.length-b.f.length||a.f.localeCompare(b.f)).slice(0,Math.max(0,8-items.length)).map(st=>({st}));
+      items=items.concat(extra);if(!items.length){none();return;}sel=Math.max(sel,0);msg="";render();});};
   const choose=it=>{
+    if(it.st&&it.st.lazy){say("Laddar adresserna …");loadKom(it.st.km).then(()=>{input.value=it.st.name+" ";input.focus();update();},()=>say("Adresserna kunde inte laddas. Försök igen."));return;}
     if(it.st){input.value=it.st.name+" ";input.focus();update();return;}
     if(opts.onPick){input.value="";items=[];msg="";open(false);opts.onPick(it.k);return;}
     const a=D.A[it.k];if(pendingAd){setAd(a.l,pendingAd.url);pendingAd=null;}
@@ -1992,12 +2028,12 @@ function renderEnvLite(r,K){
     (g?tile("miljo","Geotekniska utredningar",g.big,g.sub):"")+
     (pn?tile("narservice","Närmaste förskola",fmtD(pn.m),esc(pn.r[0])):"")+
     tile("omradet",K.ngp?"Nya planer i närheten":"Projekt i närheten",nf?String(nf):"Inga","Inom 1,5 km")+
-    tile("miljo","Buller, luft, skyfall",`Saknas`,"Inte öppna data i "+esc(K.namn));
+    tile("miljo","Buller, luft, skyfall",`Saknas`,(K.ngp?"Ingår inte ännu för ":"Inte öppna data i ")+esc(K.namn));
 }
 /* planbestämmelser som täcker adresspunkten (NGP), grupperade per kategori */
 function renderBest(r,K){const box=$("#b-best");if(!box)return;const ix=(K.ngp&&r[17])||[];
   if(!K.ngp||!ix.length){box.innerHTML="";return;}
-  const g=new Map();ix.map(i=>K.B[i]).filter(Boolean).sort((x,y)=>y[2]-x[2]).forEach(([kat,t])=>{const k=kat||"Övrigt";if(!g.has(k))g.set(k,[]);g.get(k).push(t);});
+  const g=new Map();ix.map(i=>K.B[i]).filter(Boolean).sort((x,y)=>y[2]-x[2]).forEach(([kat,t,anv])=>{const k=anv?"Användning":kat||"Övrigt";if(!g.has(k))g.set(k,[]);g.get(k).push(t);});
   box.innerHTML=`<div class="block" style="gap:12px;margin-top:24px"><h3>Planbestämmelser på platsen</h3><p class="muted">Bestämmelserna i planen som gäller där adresspunkten ligger, ordagrant ur planen. En fastighet kan ha andra bestämmelser på andra delar av tomten.</p>
     <dl class="facts-list">${[...g].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v.map(t=>esc(t)).join("<br>")}</dd>`).join("")}</dl></div>`;}
 function renderProperty(r,a,pl){
@@ -2154,7 +2190,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-cmp-add]")
     if(!CMP.includes(k)){if(CMP.length>=CMP_MAX)cmpPending=k;else{CMP.push(k);cmpSave();}}
     location.hash=cmpHash();});});
 function showCompare(part){
-  loadData().then(()=>{cmpInit();
+  loadData().then(()=>ensureA((part||"").split("-").filter(Boolean).map(Number))).then(()=>{cmpInit();
     if(part){const ks=part.split("-").filter(Boolean).map(Number).filter((k,i,arr)=>Number.isInteger(k)&&D.A[k]&&arr.indexOf(k)===i).slice(0,CMP_MAX);CMP=ks;}
     if(cmpPending>=0&&CMP.includes(cmpPending))cmpPending=-1;
     const fresh=mode!=="cmp";setMode("cmp");setMenu(false);current=null;document.title="Buyers Choice – Jämför adresser";
@@ -2438,7 +2474,7 @@ function route(opts={}){
   const c=h.match(/^jamfor(?:-([\d-]*))?$/);
   if(c){showCompare(c[1]||"");return;}
   const m=h.match(/^a(\d+)(?:-([a-z]+))?$/);
-  if(m){loadData().then(d=>{const k=+m[1];if(!d.A[k]){showStart();return;}
+  if(m){loadData().then(()=>ensureA([+m[1]])).then(d=>{const k=+m[1];if(!d.A[k]){showStart();return;}
       if(k===d.full){setMode("full");go(m[2]||"oversikt",opts);return;}
       const fresh=k!==curA||mode!=="basic";openBasic(k);setMode("basic");if(fresh)current=null;go(m[2]||"oversikt",opts);requestAnimationFrame(renderMap);if(fresh&&!opts.instant)scrollTo({top:0});},
     ()=>{showStart();bigAC.say("Adresserna kunde inte laddas. Ladda om sidan och försök igen.");});return;}
