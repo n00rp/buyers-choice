@@ -37,6 +37,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+try:
+    # Låter Python lita på samma certifikat som Windows gör. Behövs när ett
+    # antivirusprogram eller en proxy granskar HTTPS-trafiken med ett eget
+    # certifikat. Valfritt: python -m pip install truststore
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
+
 BAS = 'https://api.lantmateriet.se/distribution/geodatakatalog/sokning/v1/detaljplan/v2'
 TOKEN_URL = 'https://api.lantmateriet.se/token'
 SIDA = 10000  # API:ets största tillåtna limit
