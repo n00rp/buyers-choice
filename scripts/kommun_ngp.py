@@ -258,12 +258,34 @@ def bygg(a):
     print(f'{a.id}: {len(adr)} adresser, {len(cov)} i en plan ur NGP, {len(ptab)} planer, '
           f'{len(btxt)} bestämmelser, {len(fut)} nya eller pågående planer, {len(sk)} skolor')
 
-    lista = PORTAL + 'k/kommuner.json'
-    alla = [k for k in (json.load(open(lista, encoding='utf-8')) if os.path.exists(lista) else []) if k['id'] != a.id]
-    alla.append({'id': a.id, 'namn': a.namn, 'kommun': a.kommun, 'kod': a.kod, 'b': int(a.kod) * KSTEG,
-                 'hamtad': a.hamtad, 'karta': a.karta, 'saknas': SAKNAS})
-    json.dump(sorted(alla, key=lambda k: k['kod']), open(lista, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    registrera({'id': a.id, 'namn': a.namn, 'kommun': a.kommun, 'kod': a.kod,
+                'hamtad': a.hamtad, 'karta': a.karta, 'saknas': SAKNAS})
     sokindex()
+
+
+def registrera(post):
+    """Lägger in eller ersätter kommunen i portal/k/kommuner.json. Adressnumren börjar på kod * KSTEG."""
+    lista = PORTAL + 'k/kommuner.json'
+    alla = [k for k in (json.load(open(lista, encoding='utf-8')) if os.path.exists(lista) else []) if k['id'] != post['id']]
+    alla.append({**post, 'b': int(post['kod']) * KSTEG})
+    json.dump(sorted(alla, key=lambda k: k['kod']), open(lista, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+def gpkg_rader(vag, tabell=None):
+    """(egenskaper, shapely-geometri, srs) för varje rad i en GeoPackage-tabell."""
+    import shapely
+    db = sqlite3.connect(vag)
+    q = "select c.table_name, g.column_name, g.srs_id from gpkg_contents c join gpkg_geometry_columns g using(table_name)"
+    tab, kol, srs = [r for r in db.execute(q) if tabell in (None, r[0])][0]
+    cols = [r[1] for r in db.execute(f'pragma table_info("{tab}")')]
+    for rad in db.execute(f'select * from "{tab}"'):
+        p = dict(zip(cols, rad))
+        b = p.pop(kol)
+        if not b:
+            continue
+        env = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(b[3] >> 1) & 7]
+        yield p, shapely.from_wkb(bytes(b[8 + env:])), srs
+    db.close()
 
 
 def fold(t):

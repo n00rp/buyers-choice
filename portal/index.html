@@ -1672,10 +1672,12 @@ function searchAddr(q,lim=8){
   hits.sort((a,b)=>a[0]-b[0]||a[1].f.length-b[1].f.length||a[1].f.localeCompare(b[1].f));
   const out=[];
   if(!nq&&hits.length>1&&!(hits[0][1].f===sq)){for(const[,st]of hits.slice(0,lim))out.push(st.count===1?{k:st.first}:{st});return out;}
-  for(const[,st]of hits){
-    for(let k=st.first;k<st.first+st.count&&out.length<lim;k++){if(nq&&!D.A[k].nr.startsWith(nq))continue;out.push({k});}
-    if(out.length>=lim)break;
-  }
+  /* med nummer: exakt nummer först (samma gata kan finnas i flera kommuner), sedan nummer som börjar likadant */
+  for(const pass of nq?[0,1]:[1]){
+    for(const[,st]of hits){
+      for(let k=st.first;k<st.first+st.count&&out.length<lim;k++){const nr=D.A[k].nr;if(nq&&(pass?!(nr.startsWith(nq)&&nr!==nq):nr!==nq))continue;out.push({k});}
+      if(out.length>=lim)break;
+    }}
   return out;
 }
 
@@ -1902,7 +1904,7 @@ function openBasic(k){
     :`<b>Om uppgifterna.</b> Allt på sidan är förberäknat från ${esc(K.org)}s och Skolverkets öppna data, hämtade ${K.hamtad}. Värdena gäller adresspunkten. ${esc(K.namn)} publicerar inte ${K.saknas} som öppna data per adress, och hållplatser och butiker saknas också i underlaget. De delarna finns därför bara för Göteborg än så länge.`;
   $("#b-plan-lead").textContent=pl.length?`${pl.length===1?"Ett planbeslut":pl.length+" planbeslut"} gäller där adresspunkten ligger. ${K.ngp?"Bestämmelserna som gäller på platsen står längre ned.":"Öppna plankartan för att se bestämmelserna, till exempel hur mycket som får byggas."}`:K.ngp?NGP_LUCKA(K):`Adresspunkten ligger inte inom någon gällande plan i ${H.miljo?"stadens":"kommunens"} planregister.`;
   const groups=Object.keys(PGROUP).map(g=>[g,pl.filter(p=>p.grp===g)]).filter(([,v])=>v.length);
-  $("#b-plans").innerHTML=groups.length?groups.map(([g,v])=>`<div class="block" style="gap:12px;margin-top:24px"><h3>${PGROUP[g]}</h3><ul class="plist">${v.map(p=>`<li><span class="nm">${esc(p.name||p.typ)} <span class="ex">${esc(p.bet)}</span></span><span class="meta">${p.name?esc(p.typ)+". ":""}${p.lk?"Laga kraft "+esc(p.lk)+". ":""}${esc(p.about)}</span><span class="act">${p.url&&/^https:\/\//.test(p.url)?`<a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">Plankarta (PDF) <span class="arr">↗</span></a>`:""}${p.besk&&/^https:\/\//.test(p.besk)?`<a class="btn sm" href="${esc(p.besk)}" target="_blank" rel="noopener">Planbeskrivning (PDF) <span class="arr">↗</span></a>`:""}</span></li>`).join("")}</ul></div>`).join(""):
+  $("#b-plans").innerHTML=groups.length?groups.map(([g,v])=>`<div class="block" style="gap:12px;margin-top:24px"><h3>${PGROUP[g]}</h3><ul class="plist">${v.map(p=>`<li><span class="nm">${esc(p.name||p.typ)} <span class="ex">${esc(p.bet)}</span></span><span class="meta">${p.name?esc(p.typ)+". ":""}${p.lk?"Laga kraft "+esc(p.lk)+". ":""}${esc(p.about)}</span><span class="act">${p.url&&/^https:\/\//.test(p.url)?`<a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${/\.pdf($|\?)/i.test(p.url)?"Plankarta (PDF)":"Planhandlingar"} <span class="arr">↗</span></a>`:""}${p.besk&&/^https:\/\//.test(p.besk)?`<a class="btn sm" href="${esc(p.besk)}" target="_blank" rel="noopener">Planbeskrivning (PDF) <span class="arr">↗</span></a>`:""}</span></li>`).join("")}</ul></div>`).join(""):
     K.ngp?`<div class="notice"><b>Den gällande planen saknas i underlaget.</b> Lantmäteriets plattform har bara de planer som kommunen har lämnat in, och för ${esc(K.namn)} är det främst nya planer. Fråga ${esc(K.kommun)} vilken detaljplan som gäller och be om plankartan. Den visar till exempel hur mycket som får byggas. <a href="${esc(K.karta)}" target="_blank" rel="noopener">Kommunens webbplats</a>.</div>`:
     `<div class="notice">Utan detaljplan prövas bygglov mot översiktsplanen och plan- och bygglagens allmänna regler. ${H.miljo?"Stadsbyggnadskontoret":esc(K.org)} kan svara på vad som gäller för just den här platsen.</div>`;
   const li=(x,meta,link)=>`<li><span class="nm">${link?`<a href="${link}" target="_blank" rel="noopener" style="color:inherit">${esc(x.r[0])}</a>`:esc(x.r[0])}</span><span class="dist">${fmtD(x.m)}${bar(x.m)}</span><span class="meta">${meta}</span></li>`;
@@ -1944,7 +1946,9 @@ const ktNgp=K=>({
     ["Skolor","Skolverkets skolenhetsregister, aktiva skolenheter"],["Planerat i området","Lantmäteriet, nya och pågående detaljplaner i NGP"],["Fastighetsavgift","Skatteverket, belopp och procent för inkomståret 2026"]]
     .map(([a,b])=>`<tr><td>${a}</td><td>${b}</td><td class="num">${a==="Fastighetsavgift"?"2026-11-25":K.hamtad}</td></tr>`).join("")});
 function setKomTexts(K){
-  const kt=KT[K.id]||(K.ngp?ktNgp(K):null);
+  /* texter från k/kommuner.json; källtabellen är en lista med [uppgift, källa] */
+  const ktj=K.kt&&Object.assign({},K.kt,Array.isArray(K.kt["b-kallor"])?{"b-kallor":K.kt["b-kallor"].map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td class="num">${a==="Fastighetsavgift"?"2026-11-25":K.hamtad}</td></tr>`).join("")}:{});
+  const kt=KT[K.id]||ktj||(K.ngp?ktNgp(K):null);
   for(const id of ["b-map-src","b-plan-src","b-miljo-lead","b-fut-lead","b-fut-note","b-kallor"]){const el=$("#"+id);if(!el)continue;
     if(el.dataset.orig===undefined)el.dataset.orig=el.innerHTML;
     el.innerHTML=(kt&&kt[id])||el.dataset.orig;}
@@ -2225,7 +2229,7 @@ function cmpRows(cols){
   const others=[...new Set(cols.filter(c=>c.a.km).map(c=>c.K.org))],also=others.length?` För ${others.join(" och ")}: kommunens egna öppna data.`:"";
   return [
     {id:"bostaden",h:"Bostaden",src:"Källa: Göteborgs Stad, stadsbyggnadskontorets planregister (planer-v3) och fastighetskarta. Arean gäller hela fastigheten. För en bostadsrätt är det föreningens fastighet."+also,rows:[
-      ["Gällande plan","där adresspunkten ligger",c=>c.main?cmpCell(esc(c.main.name||c.main.typ),`${esc(c.main.typ)} ${esc(c.main.bet)}${c.main.url&&/^https:\/\//.test(c.main.url)?` · <a href="${esc(c.main.url)}" target="_blank" rel="noopener">Plankarta ↗</a>`:""}`,{big:true,key:c.main.bet}):(c.K.ngp?cmpCell("Uppgift saknas","Kommunen har inte lämnat sina äldre planer till Lantmäteriet.",{big:true,key:"ngp"}):cmpCell("Ingen detaljplan","Översiktsplanen och plan- och bygglagens regler gäller.",{big:true}))],
+      ["Gällande plan","där adresspunkten ligger",c=>c.main?cmpCell(esc(c.main.name||c.main.typ),`${esc(c.main.typ)} ${esc(c.main.bet)}${c.main.url&&/^https:\/\//.test(c.main.url)?` · <a href="${esc(c.main.url)}" target="_blank" rel="noopener">${/\.pdf($|\?)/i.test(c.main.url)?"Plankarta":"Planhandlingar"} ↗</a>`:""}`,{big:true,key:c.main.bet}):(c.K.ngp?cmpCell("Uppgift saknas","Kommunen har inte lämnat sina äldre planer till Lantmäteriet.",{big:true,key:"ngp"}):cmpCell("Ingen detaljplan","Översiktsplanen och plan- och bygglagens regler gäller.",{big:true}))],
       ["Planbeslut på adressen","detaljplaner och fastighetsindelning",c=>{const g=Object.keys(PGROUP).map(k=>[k,c.pl.filter(p=>p.grp===k).length]).filter(x=>x[1]);
         return cmpCell(String(c.pl.length),g.map(([k,n])=>`${PGROUP[k]}: ${n}`).join(" · "));}],
       ["Fastighet","enligt kommunens fastighetskarta",c=>cmpCell(c.r&&c.r[12]?esc(c.r[12]):"Hittades inte","",{key:c.a.l})],
