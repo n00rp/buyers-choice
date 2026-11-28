@@ -1,0 +1,46 @@
+[
+ {
+  "id": "gavle",
+  "namn": "Gävle",
+  "kommun": "Gävle kommun",
+  "kod": "2180",
+  "org": "Gävle kommun",
+  "ngp": 0,
+  "har": {
+   "geoteknik": 1
+  },
+  "hamtad": "2026-11-28",
+  "karta": "https://gis.gavle.se/pubs/smart/?karta=planarkiv",
+  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+  "kt": {
+   "b-map-src": "Adresspunkter ur Gävle kommuns baskarta. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.",
+   "b-plan-src": "Källa: Gävle kommun, detaljplaner (öppna data, CC0), med länk till kommunens planarkiv där plankarta och bestämmelser finns. Adresspunkten har jämförts med planernas gränser. En fastighet kan sträcka sig över fler planer än den som adresspunkten ligger i.",
+   "b-miljo-lead": "Vatten och mark vid adresspunkten, så långt Gävle kommun har öppna data per adress.",
+   "b-fut-lead": "Planerade projekt och pågående detaljplaner i närheten.",
+   "b-fut-note": "<b>Pågående detaljplaner</b> publicerar Gävle kommun bara som karttjänst för visning, inte som data per adress. De ingår därför inte än.",
+   "b-kallor": [
+    [
+     "Adresser och fastigheter",
+     "Gävle kommun, baskartan (CC0)"
+    ],
+    [
+     "Gällande detaljplaner",
+     "Gävle kommun, detaljplaner med länk till planarkivet (CC0)"
+    ],
+    [
+     "Geotekniska undersökningar",
+     "Gävle kommun (CC0)"
+    ],
+    [
+     "Skolor",
+     "Skolverkets skolenhetsregister, aktiva skolenheter"
+    ],
+    [
+     "Fastighetsavgift",
+     "Skatteverket, belopp och procent för inkomståret 2026"
+    ]
+   ]
+  },
+  "b": 436000000
+ }
+]
