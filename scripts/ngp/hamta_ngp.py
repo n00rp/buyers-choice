@@ -90,11 +90,13 @@ def hamta_json(url, inl, forsok=4):
                          'Kör skriptet från en dator i Sverige.')
             if e.code in (401, 403):
                 sys.exit(f'Inloggningen godtogs inte ({e.code}): {text}')
+            print(f'Försök {i + 1}: HTTP {e.code} från {url}\n  {text}', file=sys.stderr)
             if e.code == 429 or e.code >= 500:
                 time.sleep(5 * (i + 1))
                 continue
             raise
-        except urllib.error.URLError:
+        except urllib.error.URLError as e:
+            print(f'Försök {i + 1}: nätverksfel mot {url}\n  {e.reason}', file=sys.stderr)
             time.sleep(5 * (i + 1))
     raise RuntimeError(f'Gav upp efter {forsok} försök: {url}')
 
