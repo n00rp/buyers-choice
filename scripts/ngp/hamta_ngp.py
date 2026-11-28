@@ -220,7 +220,8 @@ def main(argv=None, env=os.environ, bas=BAS, token_url=TOKEN_URL):
     os.makedirs(a.ut, exist_ok=True)
     inl = Inloggning(env, token_url)
     if a.adresser:
-        return adresser(inl, a.adresser.split(','), a.ut, env)
+        # PowerShell gör om 0380,0580 till talen 380 och 580, så nollan läggs tillbaka här
+        return adresser(inl, [k.strip().zfill(4) for k in a.adresser.replace(' ', ',').split(',') if k.strip()], a.ut, env)
 
     alla = kommuner(inl, bas)
     with open(os.path.join(a.ut, 'kommuner.json'), 'w', encoding='utf-8') as f:
@@ -228,7 +229,7 @@ def main(argv=None, env=os.environ, bas=BAS, token_url=TOKEN_URL):
     print(f'{len(alla)} datamängder i NGP')
     if a.bara_lista:
         return
-    valda = set(a.kommuner.split(',')) if a.kommuner else None
+    valda = {k.strip().zfill(4) for k in a.kommuner.replace(' ', ',').split(',') if k.strip()} if a.kommuner else None
 
     rader = []
     for k in alla:
