@@ -210,16 +210,22 @@ struct Question: Identifiable {
         let K = store.kommun(a)
         let main = pl.first { $0.group == .plan }
         let kontor = K.has(.miljo) ? "stadsbyggnadskontoret" : "kommunen"
+        // NGP-kommuner: planen saknas oftast i underlaget, inte på platsen.
+        let ngpGap = Question(id: "plan", text: "Vilken detaljplan gäller för fastigheten?", detail: "Planen finns inte i Lantmäteriets underlag. Be kommunen om plankartan och bestämmelserna.")
         switch form {
         case .bostadsratt, .hyresratt:
             if let main {
                 Q.append(.init(id: "plan", text: "Tillåter \(main.typ.lowercased()) \(main.bet) påbyggnad eller nya hus på gården?", detail: "Det står i plankartan. Fråga också om \(form == .bostadsratt ? "föreningen" : "hyresvärden") har planer på att bygga."))
+            } else if K.ngp {
+                Q.append(ngpGap)
             } else {
                 Q.append(.init(id: "plan", text: "Hur prövas bygglov på fastigheten när det saknas detaljplan?", detail: "Fråga \(kontor) vad som gäller för platsen."))
             }
         default:
             if let main {
                 Q.append(.init(id: "plan", text: "Vad tillåter \(main.typ.lowercased()) \(main.bet) på tomten?", detail: "Till exempel byggrätt, våningar och prickmark. Det står i plankartan."))
+            } else if K.ngp {
+                Q.append(ngpGap)
             } else {
                 Q.append(.init(id: "plan", text: "Hur prövas bygglov här när det saknas detaljplan?", detail: "Fråga \(kontor) vad som gäller för platsen."))
             }

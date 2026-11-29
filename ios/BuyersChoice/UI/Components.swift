@@ -148,12 +148,14 @@ struct SavedView: View {
         }
         .background(Theme.bg)
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: "\(store.isReady)|\(user.saved.count)") { if store.isReady { await store.ensure(keys: user.saved) } }
     }
 }
 
 // MARK: - Om
 
 struct AboutView: View {
+    @Environment(DataStore.self) private var store
     @State private var safari: URL?
 
     var body: some View {
@@ -172,7 +174,7 @@ struct AboutView: View {
                     FactRow(title: "Din integritet", text: "Sparade adresser, kopplade annonser och checklistor ligger bara i telefonen. Din position används bara när du ber om adressen där du är, och den sparas inte.")
                 }
                 Card {
-                    FactRow(title: "Kommuner", text: "Göteborg och Partille. Fler kommuner läggs till när de har öppna data.")
+                    FactRow(title: "Kommuner", text: "\(store.kommunList). Fler kommuner läggs till när de har öppna data.")
                     Hairline()
                     FactRow(title: "Typsnitt", text: "Fraunces och Inter, under SIL Open Font License 1.1.")
                     Hairline()

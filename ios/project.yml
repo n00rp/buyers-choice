@@ -31,6 +31,8 @@ targets:
       path: BuyersChoice/Info.plist
       properties:
         CFBundleDisplayName: Buyers Choice
+        # Var appen hämtar portalens JSON-filer. Byt här om datan flyttas till en annan värd.
+        BCDataURL: https://n00rp.github.io/buyers-choice/
         CFBundleDevelopmentRegion: sv
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

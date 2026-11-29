@@ -43,61 +43,62 @@ enum Parse {
         let count: Int
         let pfx: String
         let plans: [PlanRecord]
+        let best: [Bestammelse]
         let service: Service
-    }
-
-    struct Dataset {
         let addresses: [Address]
-        let streets: [Street]
-        let streetMap: [String: [Int]]
-        let kommuner: [KommunData]
     }
 
-    static func dataset(files: [(adresser: Data, planer: Data, service: Data)]) throws -> Dataset {
+    struct KommunParsed {
+        let data: KommunData
+        let streets: [Street]
+    }
+
+    /// Läser en kommuns adresser, planer och service. Adressnumren börjar på `base` och gatornas
+    /// nummer på `streetBase`, så att de passar in i de sammanslagna listorna.
+    static func kommun(km: Int, base: Int, streetBase: Int, adresser: Data, planer: Data, service: Data) throws -> KommunParsed {
+        let K = Kommun.all[km]
+        guard let a = try json(adresser) as? [String: Any],
+              let o = a["o"] as? [Any], let e0 = double(at(o, 0)), let n0 = double(at(o, 1)),
+              let s = a["s"] as? [Any] else { throw DataError.format("adresser.json") }
         var addresses: [Address] = []
-        addresses.reserveCapacity(120_000)
         var streets: [Street] = []
-        var streetMap: [String: [Int]] = [:]
-        var kommuner: [KommunData] = []
-
-        for (km, f) in files.enumerated() {
-            let K = Kommun.all[km]
-            guard let a = try json(f.adresser) as? [String: Any],
-                  let o = a["o"] as? [Any], let e0 = double(at(o, 0)), let n0 = double(at(o, 1)),
-                  let s = a["s"] as? [Any] else { throw DataError.format("adresser.json") }
-            let base = addresses.count
-            for item in s {
-                guard let st = item as? [Any], let name = str(at(st, 0)), let rows = at(st, 1) as? [Any] else { continue }
-                let po = str(at(st, 2)) ?? K.namn
-                let first = addresses.count
-                let si = streets.count
-                for rowAny in rows {
-                    guard let r = rowAny as? [Any], r.count >= 3 else { continue }
-                    let nrRaw = str(r[0]) ?? ""
-                    let plans = r.count > 3 ? r[3...].compactMap { int($0) } : []
-                    addresses.append(Address(
-                        id: addresses.count,
-                        label: nrRaw.isEmpty ? name : "\(name) \(nrRaw)",
-                        street: si, kommun: km, local: addresses.count - base,
-                        nr: Txt.fold(nrRaw).replacingOccurrences(of: " ", with: ""),
-                        e: (double(r[1]) ?? 0) + e0, n: (double(r[2]) ?? 0) + n0,
-                        plans: plans))
-                }
-                let folded = Txt.fold(name)
-                streets.append(Street(name: name, folded: folded, first: first, count: addresses.count - first, kommun: km, postort: po))
-                streetMap[folded.replacingOccurrences(of: " ", with: ""), default: []].append(si)
+        for item in s {
+            guard let st = item as? [Any], let name = str(at(st, 0)), let rows = at(st, 1) as? [Any] else { continue }
+            let po = str(at(st, 2)) ?? K.namn
+            let first = base + addresses.count
+            let si = streetBase + streets.count
+            for rowAny in rows {
+                guard let r = rowAny as? [Any], r.count >= 3 else { continue }
+                let nrRaw = str(r[0]) ?? ""
+                let plans = r.count > 3 ? r[3...].compactMap { int($0) } : []
+                addresses.append(Address(
+                    id: base + addresses.count,
+                    label: nrRaw.isEmpty ? name : "\(name) \(nrRaw)",
+                    street: si, kommun: km, local: addresses.count,
+                    nr: Txt.fold(nrRaw).replacingOccurrences(of: " ", with: ""),
+                    e: (double(r[1]) ?? 0) + e0, n: (double(r[2]) ?? 0) + n0,
+                    plans: plans))
             }
-
-            guard let p = try json(f.planer) as? [String: Any], let pl = p["p"] as? [Any] else { throw DataError.format("planer.json") }
-            let plans: [PlanRecord] = pl.map { any in
-                let r = any as? [Any] ?? []
-                return PlanRecord(bet: str(at(r, 0)) ?? "", typ: str(at(r, 1)) ?? "", name: str(at(r, 2)) ?? "",
-                                  url: str(at(r, 3)) ?? "", besk: str(at(r, 4)) ?? "", lk: str(at(r, 5)) ?? "")
-            }
-            let service = try parseService(f.service)
-            kommuner.append(KommunData(base: base, count: addresses.count - base, pfx: p["pfx"] as? String ?? "", plans: plans, service: service))
+            streets.append(Street(name: name, folded: Txt.fold(name), first: first, count: base + addresses.count - first, kommun: km, postort: po))
         }
-        return Dataset(addresses: addresses, streets: streets, streetMap: streetMap, kommuner: kommuner)
+
+        guard let p = try json(planer) as? [String: Any], let pl = p["p"] as? [Any] else { throw DataError.format("planer.json") }
+        let plans: [PlanRecord] = pl.map { any in
+            let r = any as? [Any] ?? []
+            return PlanRecord(bet: str(at(r, 0)) ?? "", typ: str(at(r, 1)) ?? "", name: str(at(r, 2)) ?? "",
+                              url: str(at(r, 3)) ?? "", besk: str(at(r, 4)) ?? "", lk: str(at(r, 5)) ?? "")
+        }
+        let best: [Bestammelse] = (p["b"] as? [Any] ?? []).map { any in
+            let r = any as? [Any] ?? []
+            return Bestammelse(kategori: str(at(r, 0)) ?? "", text: str(at(r, 1)) ?? "", anvandning: (int(at(r, 2)) ?? 0) != 0)
+        }
+        var svc = try parseService(service)
+        for kp in [\Service.stops, \Service.schools, \Service.preschools, \Service.shops, \Service.pharmacies] {
+            svc[keyPath: kp] = svc[keyPath: kp].map { var q = $0; q.crs = K.crs; return q }
+        }
+        return KommunParsed(data: KommunData(base: base, count: addresses.count, pfx: p["pfx"] as? String ?? "", plans: plans,
+                                             best: best, service: svc, addresses: addresses),
+                            streets: streets)
     }
 
     static func parseService(_ data: Data) throws -> Service {
@@ -178,6 +179,7 @@ enum Parse {
         if let g = at(r, 16) as? [Any], let c = int(at(g, 0)) {
             e.geo = c > 0 ? .covered(count: c, latest: str(at(g, 1)), earliest: str(at(g, 2))) : .nearest(int(at(g, 1)))
         }
+        e.best = (at(r, 17) as? [Any] ?? []).compactMap { int($0) }
         return e
     }
 
