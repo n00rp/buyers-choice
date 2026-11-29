@@ -42,6 +42,42 @@
   "b": 256600000
  },
  {
+  "id": "boras",
+  "namn": "Borås",
+  "kommun": "Borås Stad",
+  "kod": "1490",
+  "hamtad": "2026-11-29",
+  "karta": "https://www.boras.se/",
+  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+  "kt": {
+   "b-kallor": [
+    [
+     "Adresser",
+     "Borås Stad, adresser (öppna data, CC0)"
+    ],
+    [
+     "Detaljplaner och planbestämmelser",
+     "Lantmäteriet, Nationella geodataplattformen (NGP), inlämnade av Borås Stad (CC0)"
+    ],
+    [
+     "Skolor",
+     "Skolverkets skolenhetsregister, aktiva skolenheter"
+    ],
+    [
+     "Planerat i området",
+     "Lantmäteriet, nya och pågående detaljplaner i NGP"
+    ],
+    [
+     "Fastighetsavgift",
+     "Skatteverket, belopp och procent för inkomståret 2026"
+    ]
+   ],
+   "b-map-src": "Adresspunkter ur Borås Stads adressregister. Streckade ytor är nya och pågående detaljplaner i Lantmäteriets underlag. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet."
+  },
+  "b": 298000000,
+  "org": "Borås Stad"
+ },
+ {
   "id": "gavle",
   "namn": "Gävle",
   "kommun": "Gävle kommun",

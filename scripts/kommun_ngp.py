@@ -10,6 +10,12 @@ Användning:
         --ngp ngp-data/0380.geojson.gz --adresser belagenhetsadresser_kn0380.zip
     python3 scripts/kommun_ngp.py --bara-index      # bygger bara om sökindexet
 
+Adresskällan går att byta: --adresser tar antingen Lantmäteriets zip eller en JSON-fil
+med rader [gata, nummer, x, y, postort] i SWEREF 99 TM, t.ex. från kommunens egna öppna
+adresser (scripts/kommun_boras.py). Med --adresskalla anges källan som visas i portalen.
+När Lantmäteriets adresser finns byggs kommunen om med zip-filen, så att alla kommuner har
+samma adresskälla. Utan --ngp får kommunen inga planer (bara texten om att de saknas).
+
 Skriver portal/k/<id>/, lägger in kommunen i portal/k/kommuner.json och bygger om
 sökindexet portal/k/sok/. Portalen laddar en sådan kommun först när någon söker där. Koordinaterna är SWEREF 99 TM (EPSG:3006), som Lantmäteriet levererar.
 Beroenden: numpy, shapely, pyproj.
@@ -81,8 +87,11 @@ def falt(p, *namn):
     return ''
 
 
-def adresser(zipvag):
-    rader, srs, cols = las_gpkg(zipvag)
+def adresser(vag):
+    if vag.endswith('.json'):
+        # [gata, nummer, x, y, postort] i EPSG:3006, redan fria från dubbletter
+        return [tuple(x) for x in json.load(open(vag, encoding='utf-8'))]
+    rader, srs, cols = las_gpkg(vag)
     if srs not in (3006, None):
         raise SystemExit(f'Väntade SWEREF 99 TM (3006), fick {srs}')
     ut = []
@@ -97,17 +106,20 @@ def adresser(zipvag):
         ut.append((gata, (nr + bok).strip(), round(x), round(y), po))
     if not ut:
         raise SystemExit(f'Hittade inga adresser. Kolumner i filen: {cols}')
-    # samma adress kan finnas två gånger (t.ex. entréer); behåll den första
+    # samma adress kan finnas två gånger (t.ex. entréer); behåll den första. Samma gatunamn
+    # i två orter är två gator.
     sett, unika = set(), []
     for a in ut:
-        if (a[0], a[1]) not in sett:
-            sett.add((a[0], a[1]))
+        if (a[0], a[1], a[4]) not in sett:
+            sett.add((a[0], a[1], a[4]))
             unika.append(a)
     return unika
 
 
 def planer(ngpvag):
     from shapely.geometry import shape
+    if not ngpvag:
+        return {}, []
     with gzip.open(ngpvag, 'rt', encoding='utf-8') as f:
         feats = json.load(f)['features']
     plan, best = {}, []
@@ -219,11 +231,11 @@ def bygg(a):
     streets = collections.OrderedDict()
     order = sorted(enumerate(adr), key=lambda t: (t[1][0].lower(), int(re.match(r'\d*', t[1][1]).group() or 0), t[1][1]))
     for i, x in order:
-        streets.setdefault(x[0], []).append((i, [x[1], x[2] - E0, x[3] - N0] + sorted(remap[j] for j in cov.get(i, []))))
+        # en gata per namn och postort, så att samma gatunamn i två orter blir två gator
+        streets.setdefault((x[0], x[4]), []).append((i, [x[1], x[2] - E0, x[3] - N0] + sorted(remap[j] for j in cov.get(i, []))))
     seq = [i for rows in streets.values() for i, _ in rows]
     s_out = []
-    for name, rows in streets.items():
-        po = collections.Counter(adr[i][4] for i, _ in rows).most_common(1)[0][0]
+    for (name, po), rows in streets.items():
         s_out.append([name, [r for _, r in rows], po])
     json.dump({'o': [E0, N0], 's': s_out}, open(ut + 'adresser.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump({'pfx': '', 'p': ptab, 'b': btxt}, open(ut + 'planer.json', 'w'), ensure_ascii=False, separators=(',', ':'))
@@ -258,8 +270,18 @@ def bygg(a):
     print(f'{a.id}: {len(adr)} adresser, {len(cov)} i en plan ur NGP, {len(ptab)} planer, '
           f'{len(btxt)} bestämmelser, {len(fut)} nya eller pågående planer, {len(sk)} skolor')
 
-    registrera({'id': a.id, 'namn': a.namn, 'kommun': a.kommun, 'kod': a.kod,
-                'hamtad': a.hamtad, 'karta': a.karta, 'saknas': SAKNAS})
+    post = {'id': a.id, 'namn': a.namn, 'kommun': a.kommun, 'kod': a.kod,
+            'hamtad': a.hamtad, 'karta': a.karta, 'saknas': SAKNAS}
+    if a.adresskalla:
+        post['org'] = a.kommun  # "Borås Stads adressregister"
+        # samma källförteckning som för NGP-kommuner, men med kommunens egna adresser
+        post['kt'] = {'b-kallor': [['Adresser', a.adresskalla],
+                                   ['Detaljplaner och planbestämmelser', f'Lantmäteriet, Nationella geodataplattformen (NGP), inlämnade av {a.kommun} (CC0)'],
+                                   ['Skolor', 'Skolverkets skolenhetsregister, aktiva skolenheter'],
+                                   ['Planerat i området', 'Lantmäteriet, nya och pågående detaljplaner i NGP'],
+                                   ['Fastighetsavgift', 'Skatteverket, belopp och procent för inkomståret 2026']],
+                      'b-map-src': f'Adresspunkter ur {a.adresskalla.split(",")[0]}s adressregister. Streckade ytor är nya och pågående detaljplaner i Lantmäteriets underlag. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.'}
+    registrera(post)
     sokindex()
 
 
@@ -324,7 +346,8 @@ if __name__ == '__main__':
     ap.add_argument('--kommun', help='t.ex. Uppsala kommun')
     ap.add_argument('--karta', help='kommunens webbplats', default='')
     ap.add_argument('--ngp')
-    ap.add_argument('--adresser')
+    ap.add_argument('--adresser', help="Lantmäteriets zip eller en JSON-fil med [gata, nummer, x, y, postort]")
+    ap.add_argument('--adresskalla', help='källan för adresserna om de inte kommer från Lantmäteriet')
     ap.add_argument('--hamtad', default='2026-11-28')
     ap.add_argument('--utan-skolor', action='store_true')
     ap.add_argument('--bara-index', action='store_true')
@@ -332,7 +355,7 @@ if __name__ == '__main__':
     if a.bara_index:
         sokindex()
     else:
-        for x in ('kod', 'id', 'namn', 'kommun', 'ngp', 'adresser'):
+        for x in ('kod', 'id', 'namn', 'kommun', 'adresser'):
             if not getattr(a, x):
                 ap.error(f'--{x} behövs')
         bygg(a)
