@@ -15,13 +15,20 @@ enum SearchHit: Hashable, Identifiable {
 enum AddressSearch {
     private static let pattern = try! NSRegularExpression(pattern: #"^(.*?[a-z])\s*(\d+\s?[a-z]?)?$"#)
 
-    static func search(_ q: String, streets: [Street], addresses: [Address], limit: Int = 8) -> [SearchHit] {
+    /// Delar frågan i gatudel och nummer, t.ex. "drottninggatan 2b" -> ("drottninggatan", "2b").
+    static func split(_ q: String) -> (String, String)? {
         let f = Txt.fold(q)
-        guard f.count >= 2 else { return [] }
+        guard f.count >= 2 else { return nil }
         let ns = f as NSString
-        guard let m = pattern.firstMatch(in: f, range: NSRange(location: 0, length: ns.length)) else { return [] }
+        guard let m = pattern.firstMatch(in: f, range: NSRange(location: 0, length: ns.length)) else { return nil }
         let sq = ns.substring(with: m.range(at: 1))
         let nq = m.range(at: 2).location == NSNotFound ? "" : ns.substring(with: m.range(at: 2)).replacingOccurrences(of: " ", with: "")
+        return (sq, nq)
+    }
+
+    static func search(_ q: String, streets: [Street], address: (Int) -> Address?, limit: Int = 8) -> [SearchHit] {
+        guard let parts = split(q) else { return [] }
+        let (sq, nq) = parts
 
         var hits: [(Int, Int)] = []   // (rang, gata)
         for (i, st) in streets.enumerated() {
@@ -47,13 +54,20 @@ enum AddressSearch {
             }
             return out
         }
-        for (_, si) in hits {
-            let st = streets[si]
-            for k in st.first..<(st.first + st.count) where out.count < limit {
-                if !nq.isEmpty && !addresses[k].nr.hasPrefix(nq) { continue }
-                out.append(.address(k))
+        // Exakt nummer först, sedan nummer som börjar likadant ("2" ger 2, 2A, 20 ...).
+        for exact in nq.isEmpty ? [false] : [true, false] {
+            for (_, si) in hits {
+                let st = streets[si]
+                for k in st.first..<(st.first + st.count) where out.count < limit {
+                    guard let a = address(k) else { continue }
+                    if !nq.isEmpty {
+                        let nr = a.nr.lowercased()
+                        if exact ? nr != nq : (nr == nq || !nr.hasPrefix(nq)) { continue }
+                    }
+                    out.append(.address(k))
+                }
+                if out.count >= limit { break }
             }
-            if out.count >= limit { break }
         }
         return out
     }
@@ -107,8 +121,8 @@ struct AdLink: Equatable {
                 }
                 for si in (hit.isEmpty ? sis : hit) {
                     let st = store.streets[si]
-                    for k in st.first..<(st.first + st.count) where store.addresses[k].nr == t[i] {
-                        return store.addresses[k]
+                    for k in st.first..<(st.first + st.count) {
+                        if let a = store.address(id: k), a.nr == t[i] { return a }
                     }
                 }
             }

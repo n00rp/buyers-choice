@@ -45,8 +45,8 @@ def bygg():
         adr.append((p['Gatunamn'].strip(), nr, round(x), round(y), (p.get('Stad') or 'Helsingborg').strip()))
     seen, u = set(), []
     for a in adr:
-        if (a[0], a[1]) not in seen:
-            seen.add((a[0], a[1]))
+        if (a[0], a[1], a[4]) not in seen:  # samma gatunamn i två orter är två gator
+            seen.add((a[0], a[1], a[4]))
             u.append(a)
     adr = u
     pts = shapely.points(np.array([[a[2], a[3]] for a in adr], dtype=float))
@@ -82,10 +82,9 @@ def bygg():
     streets = collections.OrderedDict()
     order = sorted(enumerate(adr), key=lambda t: (t[1][0].lower(), int(re.match(r'\d*', t[1][1]).group() or 0), t[1][1]))
     for i, a in order:
-        streets.setdefault(a[0], []).append((i, [a[1], a[2] - E0, a[3] - N0] + sorted(remap[j] for j in cov.get(i, []))))
+        streets.setdefault((a[0], a[4]), []).append((i, [a[1], a[2] - E0, a[3] - N0] + sorted(remap[j] for j in cov.get(i, []))))
     seq = [i for rows in streets.values() for i, _ in rows]
-    s_out = [[name, [r for _, r in rows], collections.Counter(adr[i][4] for i, _ in rows).most_common(1)[0][0]]
-             for name, rows in streets.items()]
+    s_out = [[name, [r for _, r in rows], po] for (name, po), rows in streets.items()]
     json.dump({'o': [E0, N0], 's': s_out}, open(OUT + 'adresser.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump({'pfx': '', 'p': ptab}, open(OUT + 'planer.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump({'src': '', 'url': '', 'f': []}, open(OUT + 'framtid.json', 'w'))

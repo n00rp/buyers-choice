@@ -60,7 +60,7 @@ struct MapLayers {
         }
 
         guard let row = model.row, let fut = model.future else { return }
-        let conv: ([Double]) -> CLLocationCoordinate2D = { Sweref.toWGS84(e: $0.first ?? 0, n: $0.count > 1 ? $0[1] : 0) }
+        let conv: ([Double]) -> CLLocationCoordinate2D = { Sweref.toWGS84(e: $0.first ?? 0, n: $0.count > 1 ? $0[1] : 0, crs: K.crs) }
         for (i, (id, m)) in row.framtid.enumerated() where fut.features.indices.contains(id) {
             let f = fut.features[id]
             guard let g = f.geometry else { continue }

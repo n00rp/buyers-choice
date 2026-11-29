@@ -1,22 +1,29 @@
 import Foundation
 import CoreLocation
 
-/// Omräkning mellan SWEREF 99 12 00 (EPSG:3007), som all data är lagrad i, och WGS 84 för kartan.
+/// Omräkning mellan SWEREF 99 och WGS 84 för kartan. Göteborg och Partille är lagrade i
+/// SWEREF 99 12 00 (EPSG:3007), övriga kommuner i SWEREF 99 TM (EPSG:3006), se `Kommun.crs`.
 /// Gauss–Krüger-formlerna enligt Lantmäteriet. Felet är under en millimeter inom kommunerna.
 enum Sweref {
     private static let a = 6378137.0
     private static let f = 1 / 298.257222101
-    private static let lon0 = 12.0 * .pi / 180
-    private static let k0 = 1.0
     private static let fn = 0.0
-    private static let fe = 150000.0
+
+    /// Medelmeridian, skalfaktor och östlig förskjutning för projektionen.
+    private static func params(_ crs: Int) -> (lon0: Double, k0: Double, fe: Double) {
+        switch crs {
+        case 3006: return (15.0 * .pi / 180, 0.9996, 500000)
+        default: return (12.0 * .pi / 180, 1.0, 150000)
+        }
+    }
 
     private static let e2 = f * (2 - f)
     private static let n = f / (2 - f)
     private static let aRoof = a / (1 + n) * (1 + n * n / 4 + pow(n, 4) / 64)
 
     /// Nordlig (N) och östlig (E) koordinat till latitud och longitud.
-    static func toWGS84(e: Double, n north: Double) -> CLLocationCoordinate2D {
+    static func toWGS84(e: Double, n north: Double, crs: Int = 3007) -> CLLocationCoordinate2D {
+        let (lon0, k0, fe) = params(crs)
         let d1 = n / 2 - 2 * n * n / 3 + 37 * pow(n, 3) / 96 - pow(n, 4) / 360
         let d2 = n * n / 48 + pow(n, 3) / 15 - 437 * pow(n, 4) / 1440
         let d3 = 17 * pow(n, 3) / 480 - 37 * pow(n, 4) / 840
@@ -40,7 +47,8 @@ enum Sweref {
     }
 
     /// Latitud och longitud till östlig (e) och nordlig (n) koordinat.
-    static func fromWGS84(_ c: CLLocationCoordinate2D) -> (e: Double, n: Double) {
+    static func fromWGS84(_ c: CLLocationCoordinate2D, crs: Int = 3007) -> (e: Double, n: Double) {
+        let (lon0, k0, fe) = params(crs)
         let phi = c.latitude * .pi / 180
         let aa = e2
         let bb = (5 * e2 * e2 - pow(e2, 3)) / 6

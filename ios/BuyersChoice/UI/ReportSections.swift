@@ -109,9 +109,10 @@ struct PropertySection: View {
         let a = model.address
         let K = store.kommun(a)
         VStack(alignment: .leading, spacing: 14) {
+            let best = store.bestammelser(a, row: model.row)
             SectionTitle(title: "Fastighet och detaljplan",
-                         lead: plans.isEmpty ? "Adresspunkten ligger inte inom någon gällande plan i \(K.genitiv) planregister."
-                         : "\(plans.count == 1 ? "Ett planbeslut" : "\(plans.count) planbeslut") gäller där adresspunkten ligger. Öppna plankartan för att se bestämmelserna, till exempel hur mycket som får byggas.")
+                         lead: plans.isEmpty ? (K.ngp ? K.ngpGap : "Adresspunkten ligger inte inom någon gällande plan i \(K.genitiv) planregister.")
+                         : "\(plans.count == 1 ? "Ett planbeslut" : "\(plans.count) planbeslut") gäller där adresspunkten ligger. \(K.ngp ? "Bestämmelserna som gäller på platsen står längre ned." : "Öppna plankartan för att se bestämmelserna, till exempel hur mycket som får byggas.")")
 
             Card {
                 LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)], alignment: .leading, spacing: 16) {
@@ -123,8 +124,13 @@ struct PropertySection: View {
                 SourceText("Fastigheten är den yta i \(K.genitiv) fastighetskarta som adresspunkten ligger i. För en bostadsrätt är det föreningens fastighet, och arean gäller hela fastigheten. Jämför arean med tomtarean i annonsen.")
             }
 
-            if plans.isEmpty {
-                Notice(text: "Utan detaljplan prövas bygglov mot översiktsplanen och plan- och bygglagens allmänna regler. \(K.has(.miljo) ? "Stadsbyggnadskontoret" : K.org) kan svara på vad som gäller för just den här platsen.")
+            if plans.isEmpty, K.ngp {
+                VStack(alignment: .leading, spacing: 10) {
+                    Notice(text: "Den gällande planen saknas i underlaget. Lantmäteriets plattform har bara de planer som kommunen har lämnat in, och för \(K.namn) är det främst nya planer. Fråga \(K.planOrg) vilken detaljplan som gäller och be om plankartan. Den visar till exempel hur mycket som får byggas.")
+                    if let u = K.karta { Link(destination: u) { Label("Kommunens webbplats", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
+                }
+            } else if plans.isEmpty {
+                Notice(text: "Utan detaljplan prövas bygglov mot översiktsplanen och plan- och bygglagens allmänna regler. \(K.planOrg) kan svara på vad som gäller för just den här platsen.")
             }
             ForEach(PlanInfo.Group.allCases, id: \.self) { g in
                 let list = plans.filter { $0.group == g }
@@ -133,9 +139,10 @@ struct PropertySection: View {
                     ForEach(list) { p in planCard(p) }
                 }
             }
-            SourceText(K.has(.miljo)
+            if !best.isEmpty { BestammelserCard(items: best) }
+            SourceText(K.text("b-plan-src") ?? (K.has(.miljo)
                 ? "Källa: Göteborgs Stad, stadsbyggnadskontorets karttjänst över gällande planer (planer-v3). Adresspunkten har jämförts med planernas gränser. En fastighet kan sträcka sig över fler planer än den som adresspunkten ligger i."
-                : "Källa: \(K.org), karttjänsten över gällande detaljplaner, med länk till plankarta och planbeskrivning. Kommunen anger att gränserna är ungefärliga. Adresspunkten har jämförts med planernas gränser.")
+                : "Källa: \(K.org), karttjänsten över gällande detaljplaner, med länk till plankarta och planbeskrivning. Kommunen anger att gränserna är ungefärliga. Adresspunkten har jämförts med planernas gränser."))
         }
     }
 
@@ -167,6 +174,31 @@ struct PropertySection: View {
     }
 }
 
+/// Planbestämmelser där adresspunkten ligger, grupperade efter kategori (NGP-kommuner).
+struct BestammelserCard: View {
+    let items: [Bestammelse]
+
+    var body: some View {
+        let groups = Dictionary(grouping: items, by: { $0.anvandning ? "Användning" : ($0.kategori.isEmpty ? "Övrigt" : $0.kategori) })
+        let order = groups.keys.sorted { ($0 == "Användning" ? 0 : 1, $0) < ($1 == "Användning" ? 0 : 1, $1) }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Planbestämmelser på platsen").font(BCFont.serif(20)).foregroundStyle(Theme.text).padding(.top, 4)
+            Card {
+                ForEach(Array(order.enumerated()), id: \.element) { i, g in
+                    if i > 0 { Hairline() }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(g).font(BCFont.semibold(15)).foregroundStyle(Theme.text)
+                        ForEach(Array((groups[g] ?? []).enumerated()), id: \.offset) { _, b in
+                            Text(b.text).font(BCFont.body(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                SourceText("Bestämmelserna är avlästa ur planen i Lantmäteriets underlag, för den yta där adresspunkten ligger. Plankartan och planbeskrivningen hos kommunen är det som gäller.")
+            }
+        }
+    }
+}
+
 // MARK: - Miljö och risk
 
 struct EnvironmentSection: View {
@@ -178,7 +210,7 @@ struct EnvironmentSection: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Miljö och risk", lead: K.has(.miljo)
                 ? "Buller, luft, vatten och mark vid adresspunkten. Värdena är beräknade, inte uppmätta på plats. Normer och riktvärden visas som jämförelse."
-                : "Vatten och mark vid adresspunkten, så långt \(K.org) har öppna data.")
+                : K.text("b-miljo-lead") ?? "Vatten och mark vid adresspunkten, så långt \(K.org) har öppna data.")
             if let m = model.meta, let r = model.row {
                 if K.has(.miljo) { full(EnvTexts(meta: m, row: r)) } else { lite(r, K) }
             } else if model.loading {
@@ -235,7 +267,7 @@ struct EnvironmentSection: View {
             FactRow(title: "Markradon", text: "Ingen öppen radonkarta per adress från kommunen. Radonhalten inomhus beror på huset, och bara en mätning visar den faktiska halten.", source: K.org + ".")
         }
         VStack(alignment: .leading, spacing: 10) {
-            Notice(text: "Saknas för \(K.namn). \(K.namn) kommun publicerar inte \(K.saknas ?? "miljödata") som öppna data som går att läsa per adress. Uppgifterna kan finnas i kommunens webbkarta eller hos kommunens miljöförvaltning.")
+            Notice(text: "Saknas för \(K.namn). \(K.kommunNamn.isEmpty ? K.namn + " kommun" : K.kommunNamn) publicerar inte \(K.saknas ?? "miljödata") som öppna data som går att läsa per adress. Uppgifterna kan finnas i kommunens webbkarta eller hos kommunens miljöförvaltning.")
             if let u = K.karta { Link(destination: u) { Label("Öppna kommunens webbkarta", systemImage: "map") }.buttonStyle(PillButtonStyle()) }
         }
     }
@@ -289,7 +321,7 @@ struct AreaSection: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Planer i området", lead: K.has(.op)
                 ? "Pågående planarbete inom 1,5 km och det översiktsplanen pekar ut för framtiden: nya vägar och spår, områden där markanvändningen kan förändras och områden som ska utredas."
-                : "Kommunens planerade samhällsbyggnadsprojekt inom 1,5 km från adressen, till exempel nya gång- och cykelvägar och ledningsarbeten.")
+                : K.text("b-fut-lead") ?? "Kommunens planerade samhällsbyggnadsprojekt inom 1,5 km från adressen, till exempel nya gång- och cykelvägar och ledningsarbeten.")
 
             if K.has(.planarbete), let pw = model.work {
                 Text("Pågående planarbete").font(BCFont.serif(20)).padding(.top, 4)
@@ -309,9 +341,14 @@ struct AreaSection: View {
             }
 
             if K.has(.op) { Text("Utpekat i översiktsplanen").font(BCFont.serif(20)).padding(.top, 4) }
-            if let data = model.future {
+            if let data = model.future, data.features.isEmpty, !K.has(.op) {
+                // Kommunen har inget kartlager med planerade projekt (t.ex. Gävle och Helsingborg).
+                EmptyView()
+            } else if let data = model.future {
                 if fut.isEmpty {
-                    Notice(text: K.has(.op) ? "Översiktsplanen pekar inte ut några nya vägar, spår eller förändringsområden inom 1,5 km från adressen." : "\(K.org) har inga samhällsbyggnadsprojekt i kartlagret inom 1,5 km från adressen.")
+                    Notice(text: K.has(.op) ? "Översiktsplanen pekar inte ut några nya vägar, spår eller förändringsområden inom 1,5 km från adressen."
+                           : K.ngp ? "Det finns inga nya eller pågående detaljplaner i Lantmäteriets underlag inom 1,5 km från adressen."
+                           : "\(K.org) har inga samhällsbyggnadsprojekt i kartlagret inom 1,5 km från adressen.")
                 } else {
                     Card(padding: 0) {
                         VStack(spacing: 0) {
@@ -329,8 +366,8 @@ struct AreaSection: View {
 
             if !K.has(.planarbete) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Notice(text: "Pågående detaljplaner finns inte som öppna kartdata från \(K.org). Kommunen listar dem på sin webbplats.")
-                    if let u = K.plansida { Link(destination: u) { Label("Pågående detaljplanering", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
+                    Notice(text: K.text("b-fut-note") ?? "Pågående detaljplaner finns inte som öppna kartdata från \(K.org). Kommunen listar dem på sin webbplats.")
+                    if let u = K.plansida ?? (K.ngp ? K.karta : nil) { Link(destination: u) { Label("Pågående detaljplanering", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
                 }
             }
         }
@@ -660,7 +697,7 @@ struct SourcesSection: View {
     @State private var open = false
 
     var body: some View {
-        let rows: [(String, String, String)] = kommun.id == "goteborg" ? [
+        let rows: [(String, String, String)] = !kommun.sourceRows.isEmpty ? kommun.sourceRows + [("Karta", "Apple Maps", "Löpande")] : kommun.id == "goteborg" ? [
             ("Adresser", "Göteborgs Stad, adressregistret (adresser-v1)", "2026-11-25"),
             ("Gällande planer", "Göteborgs Stad, stadsbyggnadskontoret (planer-v3), med länk till varje plans PDF", "2026-11-25"),
             ("Hållplatser och linjer", "Västtrafik via Trafikkontorets öppna geodata", "2026-11-27"),

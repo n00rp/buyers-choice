@@ -1901,7 +1901,7 @@ function openBasic(k){
   $("#b-legend").innerHTML=`${H.stops?`<span style="--c:${BC.stop}"><i style="border-radius:2px"></i>Hållplats</span>`:""}<span style="--c:${BC.school}"><i></i>Grundskola</span><span style="--c:${BC.pre}"><i></i>Förskola</span>${H.shops?`<span style="--c:${BC.shop}"><i></i>Livsmedelsbutik</span>`:""}<span style="--c:#9A6A08"><i style="background:none;border:2px dashed #9A6A08;border-radius:3px"></i>${H.op?"Planerat enligt översiktsplanen":K.ngp?"Ny eller pågående detaljplan":"Samhällsbyggnadsprojekt"}</span><span style="--c:#121722"><i></i>Adressen</span>`;
   setKomTexts(K);
   $("#b-scope").innerHTML=H.miljo?`<b>Om uppgifterna.</b> Allt på sidan är förberäknat från Göteborgs Stads, Västtrafiks och Skolverkets öppna data, hämtade 2026-11-25. Värdena gäller adresspunkten. Pågående planarbete i närheten finns under Planer i området, och nyheter om det under <a href="#" data-tab-link="bevakning">Bevakning</a>. Den uppdateras varje morgon.`
-    :K.ngp?`<b>Om uppgifterna.</b> Detaljplanerna och adresserna kommer från Lantmäteriet och skolorna från Skolverket, hämtade ${K.hamtad}. ${esc(K.kommun)} har bara lämnat en del av sina detaljplaner till Lantmäteriets nationella plattform, främst planer som påbörjats från 2022. Äldre planer, fastighetsgränser, ${K.saknas} saknas därför i underlaget.`
+    :K.ngp?`<b>Om uppgifterna.</b> ${K.org&&K.org!=="Lantmäteriet"?`Detaljplanerna kommer från Lantmäteriet, adresserna från ${esc(K.org)}`:"Detaljplanerna och adresserna kommer från Lantmäteriet"} och skolorna från Skolverket, hämtade ${K.hamtad}. ${esc(K.kommun)} har bara lämnat en del av sina detaljplaner till Lantmäteriets nationella plattform, främst planer som påbörjats från 2022. Äldre planer, fastighetsgränser, ${K.saknas} saknas därför i underlaget.`
     :`<b>Om uppgifterna.</b> Allt på sidan är förberäknat från ${esc(K.org)}s och Skolverkets öppna data, hämtade ${K.hamtad}. Värdena gäller adresspunkten. ${esc(K.namn)} publicerar inte ${K.saknas} som öppna data per adress, och hållplatser och butiker saknas också i underlaget. De delarna finns därför bara för Göteborg än så länge.`;
   $("#b-plan-lead").textContent=pl.length?`${pl.length===1?"Ett planbeslut":pl.length+" planbeslut"} gäller där adresspunkten ligger. ${K.ngp?"Bestämmelserna som gäller på platsen står längre ned.":"Öppna plankartan för att se bestämmelserna, till exempel hur mycket som får byggas."}`:K.ngp?NGP_LUCKA(K):`Adresspunkten ligger inte inom någon gällande plan i ${H.miljo?"stadens":"kommunens"} planregister.`;
   const groups=Object.keys(PGROUP).map(g=>[g,pl.filter(p=>p.grp===g)]).filter(([,v])=>v.length);
@@ -1949,7 +1949,8 @@ const ktNgp=K=>({
 function setKomTexts(K){
   /* texter från k/kommuner.json; källtabellen är en lista med [uppgift, källa] */
   const ktj=K.kt&&Object.assign({},K.kt,Array.isArray(K.kt["b-kallor"])?{"b-kallor":K.kt["b-kallor"].map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td class="num">${a==="Fastighetsavgift"?"2026-11-25":K.hamtad}</td></tr>`).join("")}:{});
-  const kt=KT[K.id]||ktj||(K.ngp?ktNgp(K):null);
+  /* en NGP-kommun med egna adresser har bara de texter som skiljer sig i kommuner.json */
+  const kt=KT[K.id]||(K.ngp?Object.assign(ktNgp(K),ktj||{}):ktj);
   for(const id of ["b-map-src","b-plan-src","b-miljo-lead","b-fut-lead","b-fut-note","b-kallor"]){const el=$("#"+id);if(!el)continue;
     if(el.dataset.orig===undefined)el.dataset.orig=el.innerHTML;
     el.innerHTML=(kt&&kt[id])||el.dataset.orig;}
@@ -2048,7 +2049,7 @@ function renderProperty(r,a,pl){
     <div><span class="muted">Fastighetsbeteckning</span><b style="font-size:1.25rem">–</b><span class="tag" style="justify-self:start">Ingår inte ännu</span></div>
     <div><span class="muted">Planbeslut på adressen</span><b>${pl.length}</b><span class="muted">I Lantmäteriets underlag</span></div>
     <div><span class="muted">Planbestämmelser</span><b>${n}</b><span class="muted">Där adresspunkten ligger</span></div>
-    <div><span class="muted">Adress</span><b style="font-size:1.25rem">${esc(a.l)}</b><span class="muted">Lantmäteriets adressregister</span></div></div>
+    <div><span class="muted">Adress</span><b style="font-size:1.25rem">${esc(a.l)}</b><span class="muted">${esc(K.org||"Lantmäteriet")}s adressregister</span></div></div>
     <p class="src">Fastighetsbeteckning och area finns hos Lantmäteriet men ingår inte i portalen ännu.</p>`;
     const bf=$("#b-brief-fast");if(bf){bf.textContent=n?String(n):"Uppgift saknas";if(!n)$("#b-brief-fast-p").textContent=pl.length?"Planen har inga bestämmelser just där adresspunkten ligger.":"Ingen plan i underlaget för adressen.";}
     return;}

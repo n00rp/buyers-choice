@@ -74,7 +74,7 @@ struct RootView: View {
         .onOpenURL { url in
             // buyerschoice://a<nummer> eller portalens #a<nummer>
             let s = url.absoluteString
-            if let r = s.range(of: #"a(\d+)$"#, options: .regularExpression), let n = Int(s[r].dropFirst()), store.addresses.indices.contains(n) {
+            if let r = s.range(of: #"a(\d+)$"#, options: .regularExpression), let n = Int(s[r].dropFirst()), n >= 0 {
                 tab = .search
                 searchPath.append(AddressRoute(id: n))
             }

@@ -63,7 +63,7 @@ struct ReportView: View {
 
     var body: some View {
         Group {
-            if store.addresses.indices.contains(addressID), let model {
+            if store.address(id: addressID) != nil, let model {
                 content(model)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg)
@@ -71,8 +71,9 @@ struct ReportView: View {
         }
         .task(id: "\(addressID)-\(store.isReady)") {
             await store.load()
-            guard store.isReady, store.addresses.indices.contains(addressID), model?.address.id != addressID else { return }
-            let m = ReportModel(address: store.addresses[addressID])
+            await store.ensure(id: addressID)
+            guard store.isReady, let a = store.address(id: addressID), model?.address.id != addressID else { return }
+            let m = ReportModel(address: a)
             model = m
             user.visited(m.address.key)
             Log.write("Rapport: laddar \(m.address.label)")

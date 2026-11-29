@@ -19,6 +19,17 @@ final class SwerefTests: XCTestCase {
         XCTAssertEqual(p.e, 136889, accuracy: 0.01)
         XCTAssertEqual(p.n, 6398951, accuracy: 0.01)
     }
+
+    // Facit från pyproj (EPSG:4326 till EPSG:3006), en punkt i Gävle.
+    func testSweref99TM() {
+        let c = CLLocationCoordinate2D(latitude: 60.6749, longitude: 17.1413)
+        let p = Sweref.fromWGS84(c, crs: 3006)
+        XCTAssertEqual(p.e, 616981.569, accuracy: 0.01)
+        XCTAssertEqual(p.n, 6728483.287, accuracy: 0.01)
+        let back = Sweref.toWGS84(e: p.e, n: p.n, crs: 3006)
+        XCTAssertEqual(back.latitude, 60.6749, accuracy: 1e-7)
+        XCTAssertEqual(back.longitude, 17.1413, accuracy: 1e-7)
+    }
 }
 
 final class TextTests: XCTestCase {
@@ -62,21 +73,46 @@ final class SearchTests: XCTestCase {
 
     func testStreetAndNumber() {
         let (s, a) = data()
-        let hits = AddressSearch.search("linnegatan 20", streets: s, addresses: a)
+        let hits = AddressSearch.search("linnegatan 20", streets: s, address: { a.indices.contains($0) ? a[$0] : nil })
         XCTAssertEqual(hits, [.address(2), .address(3)])
     }
 
     func testStreetsFirst() {
         let (s, a) = data()
-        let hits = AddressSearch.search("lin", streets: s, addresses: a)
+        let hits = AddressSearch.search("lin", streets: s, address: { a.indices.contains($0) ? a[$0] : nil })
         XCTAssertEqual(hits.first, .street(0))
         XCTAssertTrue(hits.contains(.street(2)))
     }
 
     func testWordInside() {
         let (s, a) = data()
-        let hits = AddressSearch.search("linnégatan 3", streets: s, addresses: a)
+        let hits = AddressSearch.search("linnégatan 3", streets: s, address: { a.indices.contains($0) ? a[$0] : nil })
         XCTAssertEqual(hits, [.address(4)])
+    }
+
+    func testExactNumberFirst() {
+        let (s, a) = data()
+        let hits = AddressSearch.search("linnegatan 2", streets: s, address: { a.indices.contains($0) ? a[$0] : nil })
+        XCTAssertEqual(hits, [.address(1), .address(2), .address(3)])
+    }
+
+    func testSplit() {
+        XCTAssertEqual(AddressSearch.split("Drottninggatan 2 B")?.0, "drottninggatan")
+        XCTAssertEqual(AddressSearch.split("Drottninggatan 2 B")?.1, "2b")
+        XCTAssertNil(AddressSearch.split("d"))
+    }
+
+    func testKommunFromJSON() {
+        let k = Kommun.fromJSON(["id": "gavle", "namn": "Gävle", "kommun": "Gävle kommun", "b": 436_000_000, "ngp": 0,
+                                 "har": ["geoteknik": 1], "kt": ["b-plan-src": "Källa: <b>Gävle</b>", "b-kallor": [["Adresser", "Gävle kommun"]]]])
+        XCTAssertEqual(k?.dir, "k/gavle/")
+        XCTAssertEqual(k?.crs, 3006)
+        XCTAssertEqual(k?.fixedBase, 436_000_000)
+        XCTAssertEqual(k?.ngp, false)
+        XCTAssertEqual(k?.lazy, true)
+        XCTAssertTrue(k?.has(.geoteknik) ?? false)
+        XCTAssertEqual(k?.text("b-plan-src"), "Källa: Gävle")
+        XCTAssertEqual(k?.sourceRows.first?.1, "Gävle kommun")
     }
 
     func testAdLink() {

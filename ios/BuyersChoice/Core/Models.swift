@@ -3,7 +3,9 @@ import CoreLocation
 
 // MARK: - Kommuner
 
-/// Motsvarar `KOM` i portal/index.html. Ordningen är densamma, så adressnumren blir lika.
+/// Motsvarar `KOM` i portal/index.html. Göteborg och Partille finns i appen. Övriga kommuner läses ur
+/// k/kommuner.json och laddas först när någon söker där (`lazy`). Deras adressnummer börjar på `fixedBase`,
+/// så numren blir desamma som i portalens länkar #a<nummer>.
 struct Kommun: Identifiable, Hashable {
     enum Feature: String { case vagar, miljo, op, stops, shops, planarbete, geoteknik, projekt }
 
@@ -16,20 +18,89 @@ struct Kommun: Identifiable, Hashable {
     var karta: URL? = nil
     var plansida: URL? = nil
     var saknas: String? = nil
+    /// Kommunens fullständiga namn, t.ex. "Uppsala kommun".
+    var kommunNamn: String = ""
+    var fixedBase: Int? = nil
+    /// EPSG-kod för koordinaterna: 3007 för Göteborg och Partille, 3006 för övriga.
+    var crs: Int = 3007
+    var lazy = false
+    /// Planerna kommer ur Lantmäteriets NGP, som främst har planer påbörjade från 2022.
+    var ngp = false
+    /// Texter och källor från k/kommuner.json ("kt").
+    var texts: [String: String] = [:]
+    var sources: [[String]] = []
 
     func has(_ f: Feature) -> Bool { har.contains(f) }
 
     /// "stadens" för Göteborg, "kommunens" för övriga.
     var genitiv: String { has(.miljo) ? "stadens" : "kommunens" }
 
-    static let all: [Kommun] = [
+    /// Den som svarar på frågor om planen.
+    var planOrg: String { has(.miljo) ? "Stadsbyggnadskontoret" : (kommunNamn.isEmpty ? org : kommunNamn) }
+
+    /// Text när en NGP-kommuns adress inte ligger i någon plan i underlaget.
+    var ngpGap: String {
+        "\(kommunNamn) har inte lämnat sina äldre detaljplaner till Lantmäteriet. Adressen ligger troligen i en äldre plan som gäller. Kommunen kan svara på vilken."
+    }
+
+    /// Text ur k/kommuner.json ("kt"), eller standardtexten för en NGP-kommun. HTML-taggar tas bort.
+    /// Samma nycklar som i portalen: b-plan-src, b-miljo-lead, b-fut-lead, b-fut-note.
+    func text(_ key: String) -> String? {
+        let kn = kommunNamn.isEmpty ? namn : kommunNamn
+        let ngpTexts = [
+            "b-plan-src": "Källa: Lantmäteriet, detaljplaner i Nationella geodataplattformen (NGP), som \(kn) har lämnat in. Adresspunkten har jämförts med planernas och bestämmelsernas gränser. Plattformen har främst planer som påbörjats från 2022.",
+            "b-miljo-lead": "Vatten och mark vid adresspunkten. Appen har ännu inte buller, luftkvalitet, skyfall, översvämning eller radon för \(namn).",
+            "b-fut-lead": "Nya detaljplaner (laga kraft från 2022) och pågående detaljplaner inom 1,5 km från adressen, så långt \(kn) har lämnat in dem till Lantmäteriet.",
+            "b-fut-note": "Pågående planarbete som kommunen inte har lämnat in syns inte här. \(kn) listar sina planarbeten på kommunens webbplats.",
+        ]
+        guard let raw = texts[key] ?? (ngp ? ngpTexts[key] : nil) else { return nil }
+        return raw.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+
+    /// Källförteckningen för en kommun ur k/kommuner.json: [uppgift, källa].
+    var sourceRows: [(String, String, String)] {
+        let list = !sources.isEmpty ? sources : ngp ? [
+            ["Adresser", "Lantmäteriet, belägenhetsadresser (CC BY 4.0)"],
+            ["Detaljplaner och planbestämmelser", "Lantmäteriet, Nationella geodataplattformen (NGP), inlämnade av \(kommunNamn) (CC0)"],
+            ["Skolor", "Skolverkets skolenhetsregister, aktiva skolenheter"],
+            ["Planerat i området", "Lantmäteriet, nya och pågående detaljplaner i NGP"],
+            ["Fastighetsavgift", "Skatteverket, belopp och procent för inkomståret 2026"],
+        ] : []
+        return list.filter { $0.count >= 2 }.map { ($0[0], $0[1], $0[0] == "Fastighetsavgift" ? "2026-11-25" : hamtad) }
+    }
+
+    static func == (l: Kommun, r: Kommun) -> Bool { l.id == r.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+
+    /// Läser en post ur k/kommuner.json.
+    static func fromJSON(_ d: [String: Any]) -> Kommun? {
+        guard let id = d["id"] as? String, let namn = d["namn"] as? String, let b = Parse.int(d["b"]) else { return nil }
+        let har = Set(((d["har"] as? [String: Any]) ?? [:]).keys.compactMap(Feature.init(rawValue:)))
+        let kt = d["kt"] as? [String: Any] ?? [:]
+        var k = Kommun(id: id, namn: namn, dir: d["dir"] as? String ?? "k/\(id)/", org: d["org"] as? String ?? "Lantmäteriet",
+                       hamtad: d["hamtad"] as? String ?? "", har: har,
+                       karta: (d["karta"] as? String).flatMap(URL.init(string:)), saknas: d["saknas"] as? String)
+        k.kommunNamn = d["kommun"] as? String ?? namn
+        k.fixedBase = b
+        k.crs = Parse.int(d["crs"]) ?? 3006
+        k.lazy = true
+        k.ngp = (Parse.int(d["ngp"]) ?? 1) != 0
+        k.texts = kt.compactMapValues { $0 as? String }
+        k.sources = (kt["b-kallor"] as? [Any] ?? []).compactMap { ($0 as? [Any])?.compactMap { $0 as? String } }
+        return k
+    }
+
+    /// Fylls på med kommunerna i k/kommuner.json när datan laddas.
+    nonisolated(unsafe) static var all: [Kommun] = [
         Kommun(id: "goteborg", namn: "Göteborg", dir: "", org: "Göteborgs Stad", hamtad: "2026-11-25",
                har: [.vagar, .miljo, .op, .stops, .shops, .planarbete]),
         Kommun(id: "partille", namn: "Partille", dir: "k/partille/", org: "Partille kommun", hamtad: "2026-11-27",
                har: [.vagar, .geoteknik, .projekt],
                karta: URL(string: "https://geodata.partille.se/portal/apps/experiencebuilder/experience/?id=474d7df7acca4470aa21f7092a467c70"),
                plansida: URL(string: "https://www.partille.se/bygga-bo--miljo/samhallsplanering/pagaende-detaljplanering/"),
-               saknas: "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark"),
+               saknas: "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+               kommunNamn: "Partille kommun"),
     ]
 }
 
@@ -55,7 +126,7 @@ struct Address: Identifiable, Hashable {
     let n: Double
     let plans: [Int]
 
-    var coordinate: CLLocationCoordinate2D { Sweref.toWGS84(e: e, n: n) }
+    var coordinate: CLLocationCoordinate2D { Sweref.toWGS84(e: e, n: n, crs: Kommun.all[kommun].crs) }
 
     /// Nyckel som inte ändras när datan byggs om, för sparade adresser och anteckningar.
     var key: String { kommun == 0 ? label : "\(Kommun.all[kommun].namn):\(label)" }
@@ -139,8 +210,9 @@ struct Place: Identifiable {
     var code: String = ""       // förskolans id hos Göteborgs Stad
     var subtype: String = ""
     var kommunName: String = "" // skolor och förskolor nära kommungränsen
+    var crs: Int = 3007
 
-    var coordinate: CLLocationCoordinate2D { Sweref.toWGS84(e: e, n: n) }
+    var coordinate: CLLocationCoordinate2D { Sweref.toWGS84(e: e, n: n, crs: crs) }
 }
 
 struct Service {
@@ -190,6 +262,15 @@ struct EnvRow {
     var leqLow: Int?
     var lmaxLow: Int?
     var geo: GeoInfo?
+    /// Planbestämmelser som täcker adresspunkten (index i planer.json "b"), bara för NGP-kommuner.
+    var best: [Int] = []
+}
+
+/// En planbestämmelse ur NGP: kategori, text och om den är en användningsbestämmelse.
+struct Bestammelse {
+    let kategori: String
+    let text: String
+    let anvandning: Bool
 }
 
 // MARK: - Framtid (översiktsplan eller samhällsbyggnadsprojekt)

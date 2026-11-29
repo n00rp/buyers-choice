@@ -11,6 +11,9 @@ struct SearchView: View {
     @State private var locating = false
     @FocusState private var focused: Bool
     @State private var location = LocationFetcher()
+    /// Gator i kommuner som inte är laddade än.
+    @State private var lazyHits: [LazyStreet] = []
+    @State private var loadingKommun: String?
 
     private let examples = ["Linnégatan 20", "Eriksbergstorget 1", "Saltholmsgatan 20A", "Partille:Fröjas backe 10"]
 
@@ -24,7 +27,7 @@ struct SearchView: View {
                     if !user.recent.isEmpty { recentList }
                     examplesList
                     steps
-                    SourceText("Uppgifterna är förberäknade från kommunernas, Västtrafiks, Skolverkets och Skatteverkets öppna data, hämtade 2026-11-25 (Göteborg) och 2026-11-27 (Partille). Vad som finns per adress beror på vad kommunen publicerar. Pågående planarbete i Göteborg uppdateras varje morgon.")
+                    SourceText("Uppgifterna är förberäknade från kommunernas, Västtrafiks, Skolverkets och Skatteverkets öppna data, hämtade mellan 2026-11-25 och 2026-11-28. Vad som finns per adress beror på vad kommunen publicerar. Pågående planarbete i Göteborg uppdateras varje morgon.")
                 }
             }
             .padding(.horizontal, 20)
@@ -33,13 +36,15 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bg)
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: "\(query)|\(store.generation)|\(store.isReady)") { await findLazy() }
+        .task(id: store.isReady) { if store.isReady { await store.ensure(keys: user.recent) } }
     }
 
     // MARK: Delar
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(store.isReady ? "Göteborg och Partille · \(Txt.num(store.totalCount)) adresser" : "Göteborg och Partille")
+            Eyebrow(store.isReady ? "\(store.kommunList)" : "Laddar kommunerna …")
             Text("Vad gäller kring adressen?")
                 .font(BCFont.display(36, .largeTitle))
                 .foregroundStyle(Theme.text)
@@ -91,10 +96,14 @@ struct SearchView: View {
                 Hairline()
                 row(title: "Koppla annonslänken", sub: "Tryck på sök så letar vi upp adressen i länken.", icon: "link") { submit() }
             } else {
-                let hits = AddressSearch.search(query, streets: store.streets, addresses: store.addresses)
-                if hits.isEmpty, Txt.fold(query).count >= 2 {
+                let hits = store.search(query)
+                let more = Array(lazyHits.prefix(max(0, 8 - hits.count)))
+                if let loadingKommun {
                     Hairline()
-                    Text("Ingen adress i Göteborg eller Partille matchar. Prova gatunamn och nummer, t.ex. Linnégatan 20.")
+                    HStack(spacing: 10) { ProgressView(); Text("Laddar adresserna i \(loadingKommun) …").font(BCFont.body(15)).foregroundStyle(Theme.muted) }.padding(18)
+                } else if hits.isEmpty, more.isEmpty, Txt.fold(query).count >= 2 {
+                    Hairline()
+                    Text("Ingen adress i \(store.kommunList) matchar. Prova gatunamn och nummer, t.ex. Linnégatan 20.")
                         .font(BCFont.body(15)).foregroundStyle(Theme.muted).padding(18)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -102,11 +111,19 @@ struct SearchView: View {
                     Hairline()
                     switch hit {
                     case .address(let k):
-                        let a = store.addresses[k]
-                        row(title: a.label, sub: store.street(a).postort, icon: "mappin") { open(a) }
+                        if let a = store.address(id: k) {
+                            row(title: a.label, sub: place(a), icon: "mappin") { open(a) }
+                        }
                     case .street(let si):
                         let st = store.streets[si]
                         row(title: st.name, sub: "\(st.count) adresser · \(st.postort)", icon: "road.lanes") { query = st.name + " " }
+                    }
+                }
+                ForEach(more) { st in
+                    Hairline()
+                    let km = Kommun.all[st.kommun]
+                    row(title: st.name, sub: "\(st.count) adresser · \(st.postort == km.namn ? km.namn : st.postort + ", " + km.namn)", icon: "road.lanes") {
+                        Task { await load([st.kommun]); query = st.name + " " }
                     }
                 }
             }
@@ -183,7 +200,7 @@ struct SearchView: View {
                     ForEach(Array(user.recent.enumerated()), id: \.element) { i, key in
                         if let a = store.address(key: key) {
                             if i > 0 { Hairline() }
-                            row(title: a.label, sub: "\(store.street(a).postort)\(store.street(a).postort == store.kommun(a).namn ? "" : ", " + store.kommun(a).namn)", icon: "clock") { open(a) }
+                            row(title: a.label, sub: place(a), icon: "clock") { open(a) }
                         }
                     }
                 }
@@ -210,7 +227,7 @@ struct SearchView: View {
 
     private var steps: some View {
         VStack(spacing: 12) {
-            step(1, "Sök adressen", "Alla adresser i Göteborg och Partille går att söka, oavsett om bostaden är till salu eller inte.")
+            step(1, "Sök adressen", "Alla adresser i \(store.kommunList) går att söka, oavsett om bostaden är till salu eller inte.")
             step(2, "Läs rapporten", "Fastighet och planer, buller, luft, skyfall och radon, vad som planeras i närheten och avstånd till hållplatser, skolor och butiker.")
             step(3, "Koppla annonsen", "Klistra in länken från Hemnet eller Booli så visas annonsen ihop med rapporten. Vi hämtar inget från annonsen.")
         }
@@ -241,12 +258,48 @@ struct SearchView: View {
     private func submit() {
         guard store.isReady else { return }
         if AdLink.looksLikeURL(query) { handlePasted(query); return }
-        if let first = AddressSearch.search(query, streets: store.streets, addresses: store.addresses).first {
+        if let first = store.search(query).first {
             switch first {
-            case .address(let k): open(store.addresses[k])
+            case .address(let k): if let a = store.address(id: k) { open(a) }
             case .street(let si): query = store.streets[si].name + " "
             }
+        } else if let st = lazyHits.first {
+            Task {
+                await load([st.kommun])
+                if case .address(let k)? = store.search(query).first, let a = store.address(id: k) { open(a) }
+            }
         }
+    }
+
+    /// "Postort" eller "Postort, Kommun" när de skiljer sig.
+    private func place(_ a: Address) -> String {
+        let p = store.street(a).postort, k = store.kommun(a).namn
+        return p == k ? p : "\(p), \(k)"
+    }
+
+    /// Söker gator i kommuner som inte är laddade. Med husnummer, eller när gatunamnet
+    /// stämmer exakt i högst två kommuner, laddas kommunen direkt, som i portalen.
+    private func findLazy() async {
+        guard store.isReady, !AdLink.looksLikeURL(query) else { lazyHits = []; return }
+        let r = await store.lazyStreets(query)
+        guard !Task.isCancelled else { return }
+        lazyHits = r.streets
+        let exact = r.streets.filter(\.exact)
+        let kms = Set((exact.isEmpty ? r.streets : exact).map(\.kommun))
+        if !kms.isEmpty, kms.count <= 2, r.number || !exact.isEmpty {
+            await load(Array(kms))
+        }
+    }
+
+    private func load(_ kms: [Int]) async {
+        for km in kms {
+            loadingKommun = Kommun.all[km].namn
+            do { try await store.loadKommun(km) } catch {
+                Log.write("Kommun kunde inte laddas: \(error)")
+                message = "Adresserna i \(Kommun.all[km].namn) kunde inte hämtas. Kontrollera att du är ansluten till internet och försök igen."
+            }
+        }
+        loadingKommun = nil
     }
 
     private func handlePasted(_ s: String) {
@@ -276,11 +329,10 @@ struct SearchView: View {
         defer { locating = false }
         do {
             let c = try await location.current()
-            let p = Sweref.fromWGS84(c)
-            if let a = store.nearestAddress(e: p.e, n: p.n) {
+            if let a = store.nearestAddress(c) {
                 open(a)
             } else {
-                message = "Vi hittade ingen adress i Göteborg eller Partille inom 300 meter från dig."
+                message = "Vi hittade ingen adress inom 300 meter från dig. Appen har än så länge \(store.kommunList). Sök gärna på adressen i stället."
             }
         } catch {
             message = "Din position gick inte att hämta. Tillåt platstjänster för Buyers Choice i Inställningar, eller sök på adressen."
