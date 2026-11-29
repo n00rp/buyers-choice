@@ -2049,7 +2049,7 @@ function renderProperty(r,a,pl){
     <div><span class="muted">Fastighetsbeteckning</span><b style="font-size:1.25rem">–</b><span class="tag" style="justify-self:start">Ingår inte ännu</span></div>
     <div><span class="muted">Planbeslut på adressen</span><b>${pl.length}</b><span class="muted">I Lantmäteriets underlag</span></div>
     <div><span class="muted">Planbestämmelser</span><b>${n}</b><span class="muted">Där adresspunkten ligger</span></div>
-    <div><span class="muted">Adress</span><b style="font-size:1.25rem">${esc(a.l)}</b><span class="muted">Lantmäteriets adressregister</span></div></div>
+    <div><span class="muted">Adress</span><b style="font-size:1.25rem">${esc(a.l)}</b><span class="muted">${esc(K.org||"Lantmäteriet")}s adressregister</span></div></div>
     <p class="src">Fastighetsbeteckning och area finns hos Lantmäteriet men ingår inte i portalen ännu.</p>`;
     const bf=$("#b-brief-fast");if(bf){bf.textContent=n?String(n):"Uppgift saknas";if(!n)$("#b-brief-fast-p").textContent=pl.length?"Planen har inga bestämmelser just där adresspunkten ligger.":"Ingen plan i underlaget för adressen.";}
     return;}

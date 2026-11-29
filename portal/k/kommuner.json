@@ -49,6 +49,7 @@
   "hamtad": "2026-11-29",
   "karta": "https://www.boras.se/",
   "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+  "org": "Borås Stad",
   "kt": {
    "b-kallor": [
     [
@@ -74,8 +75,7 @@
    ],
    "b-map-src": "Adresspunkter ur Borås Stads adressregister. Streckade ytor är nya och pågående detaljplaner i Lantmäteriets underlag. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet."
   },
-  "b": 298000000,
-  "org": "Borås Stad"
+  "b": 298000000
  },
  {
   "id": "gavle",

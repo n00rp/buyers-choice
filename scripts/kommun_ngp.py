@@ -136,7 +136,8 @@ def planer(ngpvag):
             plan[dp.get('objektidentitet') or f['id']] = (dp, g)
         elif g.geom_type in ('Polygon', 'MultiPolygon'):
             pb = p.get('planbestammelse') or {}
-            text = (pb.get('bestammelseformulering') or '').strip()
+            # ofyllda platshållare i planen, t.ex. "[laga kraft:text]", visas som "[laga kraft]"
+            text = re.sub(r'\[([^\]:]*):text\]', r'[\1]', (pb.get('bestammelseformulering') or '').strip())
             if text and dp.get('status') == 'laga kraft':
                 best.append((dp.get('objektidentitet'), typ, pb.get('kategori') or '', text, g))
     return plan, best
