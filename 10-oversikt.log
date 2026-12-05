@@ -1,0 +1,7 @@
+[BC] Data klar: 112336 adresser, 5 kommuner
+[BC] uiOpen: öppnar Skogshyddegatan 33 (75754)
+[BC] Rapport: laddar Skogshyddegatan 33
+[BC] Gatubild: finns
+2026-12-05 11:16:06.132 BuyersChoice[20599:62075] This NSLayoutConstraint is being configured with a constant that exceeds internal limits.  A smaller value will be substituted, but this problem should be fixed. Break on BOOL _NSLayoutConstraintNumberExceedsLimit(void) to debug.  This will be logged only once.  This may break in the future.
+[BC] Rapport: laddad, miljö ok
+[BC] Rapport: visas

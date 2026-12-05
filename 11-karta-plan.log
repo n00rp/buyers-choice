@@ -1,0 +1,7 @@
+[BC] Data klar: 112336 adresser, 5 kommuner
+[BC] uiOpen: öppnar Linnégatan 20 (52724)
+[BC] Rapport: laddar Linnégatan 20
+[BC] Gatubild: finns
+2026-12-05 11:16:18.581 BuyersChoice[21195:63546] This NSLayoutConstraint is being configured with a constant that exceeds internal limits.  A smaller value will be substituted, but this problem should be fixed. Break on BOOL _NSLayoutConstraintNumberExceedsLimit(void) to debug.  This will be logged only once.  This may break in the future.
+[BC] Rapport: laddad, miljö ok
+[BC] Rapport: visas
