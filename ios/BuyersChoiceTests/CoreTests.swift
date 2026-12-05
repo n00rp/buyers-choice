@@ -141,6 +141,24 @@ final class ParseTests: XCTestCase {
         } else { XCTFail("geo saknas") }
     }
 
+    func testLayers() throws {
+        let json = #"""
+        {"l":[{"id":"ebh","grupp":"Vatten och mark","titel":"Förorenad mark","satt":"lista","in":"Vid punkten: {n}.","nara":"{n}, ungefär {d} bort","nara_intro":"Närmast:","tom":"Inget.","not":"","kalla":"Länsstyrelserna","o":[["Drivmedelshantering","riskklass 2",""],["Verkstad","",""]]},
+              {"id":"strand","grupp":"Natur och kulturmiljö","titel":"Strandskydd","satt":"inom","in":"Inom.","tom":"Utanför.","kalla":"Lst","o":[["strandskydd","",""]]}]}
+        """#
+        let layers = try Parse.layers(Data(json.utf8))
+        XCTAssertEqual(layers.count, 2)
+        let row = Parse.envRow(try Parse.json(Data(#"[-1,-1,null,null,-1,null,null,null,null,null,null,[],"A 1:2",900,-1,-1,null,[],[0,0,50,0,1,120]]"#.utf8)))
+        XCTAssertEqual(row.lager.count, 2)
+        XCTAssertEqual(row.fastighet, "A 1:2")
+        let near = LayerFact(layer: layers[0], hits: row.lager.map { (layers[0].objects[$0.o], $0.m) })
+        XCTAssertEqual(near.text, "Närmast: Drivmedelshantering (riskklass 2), ungefär 50 m bort. Verkstad, ungefär 120 m bort.")
+        let inside = LayerFact(layer: layers[0], hits: [(layers[0].objects[0], 0)])
+        XCTAssertEqual(inside.text, "Vid punkten: Drivmedelshantering (riskklass 2).")
+        XCTAssertEqual(LayerFact(layer: layers[1], hits: []).text, "Utanför.")
+        XCTAssertEqual(LayerFact(layer: layers[1], hits: [(layers[1].objects[0], 0)]).text, "Inom.")
+    }
+
     func testMissingIndexIsNil() throws {
         let r = Parse.envRow(try Parse.json(Data(#"[-1,-1,null,null,-1]"#.utf8)))
         XCTAssertNil(r.leq)

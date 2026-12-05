@@ -1,8 +1,9 @@
 #!/bin/bash
 # Tar skärmbilder av appen i simulatorn. Används av .github/workflows/ios.yml.
-# Användning: scripts/screenshots.sh <simulator-id> <sökväg till BuyersChoice.app> <utkatalog>
+# Användning: scripts/screenshots.sh <simulator-id> <sökväg till BuyersChoice.app> <utkatalog> [data-url]
+# Med data-url läser appen JSON-filerna därifrån (t.ex. grenen som byggs) i stället för GitHub Pages.
 set -euo pipefail
-SIM="$1"; APP="$2"; OUT="$3"
+SIM="$1"; APP="$2"; OUT="$3"; DATA="${4:-}"
 BUNDLE=se.buyerschoice.app
 mkdir -p "$OUT"
 xcrun simctl boot "$SIM" 2>/dev/null || true
@@ -14,7 +15,9 @@ xcrun simctl privacy "$SIM" grant location "$BUNDLE" || true
 shot() { # namn, väntetid, launch-argument …
   local name="$1" wait="$2"; shift 2
   xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
-  xcrun simctl launch --stdout="$OUT/$name.log" --stderr="$OUT/$name.log" "$SIM" "$BUNDLE" "$@" >/dev/null
+  local extra=()
+  if [ -n "$DATA" ]; then extra=(-uiData "$DATA"); fi
+  xcrun simctl launch --stdout="$OUT/$name.log" --stderr="$OUT/$name.log" "$SIM" "$BUNDLE" "$@" ${extra[@]+"${extra[@]}"} >/dev/null
   sleep "$wait"
   # Har appen kraschat sparas kraschrapporten bredvid skärmbilden.
   for f in "$HOME"/Library/Logs/DiagnosticReports/BuyersChoice*.ips; do
@@ -36,3 +39,9 @@ shot 09-fragor-brf 10 -uiOpen "Linnégatan 20" -uiSection fragor -uiForm bostads
 shot 10-oversikt 10 -uiOpen "Skogshyddegatan 33" -uiSection oversikt
 shot 11-karta-plan 14 -uiOpen "Linnégatan 20" -uiMap shape
 shot 12-karta-planarbete 14 -uiOpen "Linnégatan 20" -uiMap work
+shot 13-boras-rapport 16 -uiOpen "Borås:Brodalsgatan 17E"
+shot 14-boras-plan 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection fastighet
+shot 15-boras-miljo 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection miljo
+shot 16-boras-omradet 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection omradet
+shot 17-boras-service 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection service
+shot 18-boras-karta 18 -uiOpen "Borås:Brodalsgatan 17E" -uiMap shape

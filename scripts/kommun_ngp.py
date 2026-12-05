@@ -179,9 +179,14 @@ def bygg(a):
     adr = adresser(a.adresser)
     pts = shapely.points(np.array([[x[2], x[3]] for x in adr], dtype=float))
     plan, best = planer(a.ngp)
+    ex = getattr(a, 'extra', None) or {}
 
-    # gällande planer: vilka adresspunkter ligger i dem
-    gall = [(k, dp, g) for k, (dp, g) in plan.items() if dp.get('status') == 'laga kraft']
+    # gällande planer: vilka adresspunkter ligger i dem. Har kommunen ett eget, komplett
+    # planregister (extra['planer']) används det i stället för NGP, som mest har nya planer.
+    if ex.get('planer'):
+        gall = [(nr, rec, g) for rec, g, nr in ex['planer']]
+    else:
+        gall = [(k, dp, g) for k, (dp, g) in plan.items() if dp.get('status') == 'laga kraft']
     cov = collections.defaultdict(set)
     if gall:
         ai, gi = shapely.STRtree([g for _, _, g in gall]).query(pts, predicate='intersects')
@@ -190,12 +195,26 @@ def bygg(a):
     used = sorted({j for v in cov.values() for j in v})
     remap = {j: n for n, j in enumerate(used)}
     ptab = []
+    ngp_namn = {}
+    for dp, _ in plan.values():
+        m = re.search(r'P\d+', dp.get('beteckning') or '')
+        if m and (dp.get('namn') or '').strip():
+            ngp_namn[m.group(0)] = re.sub(r'^Detaljplan för\s+', '', dp['namn'].strip())
     for j in used:
         _, dp, _ = gall[j]
+        if ex.get('planer'):
+            # redan [beteckning, typ, namn, plankarta, planbeskrivning, laga kraft]; namnet ur NGP om det saknas
+            rec = list(dp)
+            if not rec[2] and gall[j][0] in ngp_namn:
+                rec[2] = ngp_namn[gall[j][0]]
+            ptab.append(rec)
+            continue
         # [beteckning, typ, namn, plankarta, planbeskrivning, laga kraft]. Dokumenten i NGP kräver
         # inloggning, så portalen länkar inte till dem.
         ptab.append([dp.get('beteckning') or '', PLANTYP.get(dp.get('typ'), 'Detaljplan'), (dp.get('namn') or '').strip(),
                      '', '', datum(dp.get('datumLagakraft'))])
+    # kommunens plankarta per plannummer, för att länka NGP:s nya planer
+    plankarta = {nr: rec[3] for rec, g, nr in ex.get('planer', []) if nr and rec[3]}
 
     # planbestämmelser som täcker adresspunkten, med unika texter
     btxt, bidx, bcov = [], {}, collections.defaultdict(list)
@@ -212,21 +231,80 @@ def bygg(a):
 
     # pågående planer och nya planer (från 2022) -> framtid.json, "Planerat i området"
     fut, fgeo = [], []
+    def geo(g):
+        return json.loads(json.dumps(mapping(g.simplify(2)), default=list), parse_float=lambda s: round(float(s)))
+    # kommunens egna pågående planer och projekt, med länk till sidan om just den planen
+    egna = ex.get('framtid', [])
+    egna_nr = {f.get('nr'): f for f, _ in egna if f.get('nr')}
     for k, (dp, g) in plan.items():
         st = dp.get('status')
         lk = datum(dp.get('datumLagakraft'))
+        nr = re.search(r'(\d{4}-\d+)|(P\d+)', dp.get('beteckning') or '')
+        nr = nr.group(0) if nr else ''
         if st in PAGAENDE:
+            if nr in egna_nr:
+                continue  # samma plan finns i kommunens lista, med länk
             t, b = PAGAENDE[st], ('Påbörjad ' + datum(dp.get('datumPaborjat'))) if datum(dp.get('datumPaborjat')) else ''
         elif st == 'laga kraft' and lk >= NY:
             t, b = 'Laga kraft ' + lk, ''
+            if nr in egna_nr:
+                egna_nr[nr]['t'] = t  # kommunens lista har inte hunnit ta bort planen
+                continue
         else:
             continue
-        gs = g.simplify(2)
+        lank = [['Plankartan hos kommunen', plankarta[nr]]] if nr in plankarta else []
         fut.append({'n': (dp.get('namn') or dp.get('beteckning') or 'Detaljplan').strip(), 'k': 'Detaljplan',
-                    't': t, 'b': b, 'a': '',
-                    'g': json.loads(json.dumps(mapping(gs), default=list), parse_float=lambda s: round(float(s)))})
+                    't': t, 'b': b, 'a': '', 'lk': lank, 'g': geo(g)})
+        fgeo.append(g)
+    for f, g in egna:
+        fut.append({**{k: v for k, v in f.items() if k != 'nr'}, 'g': geo(g)})
         fgeo.append(g)
     ftree = shapely.STRtree(fgeo) if fgeo else None
+
+    # fastighet och area där adresspunkten ligger
+    fastighet = {}
+    if ex.get('fastigheter'):
+        fl = ex['fastigheter']
+        ai, gi = shapely.STRtree([g for _, _, g in fl]).query(pts, predicate='intersects')
+        for i, j in zip(ai, gi):
+            bet, area, g = fl[int(j)]
+            if int(i) not in fastighet or (area or 0) < (fastighet[int(i)][1] or 1e18):
+                fastighet[int(i)] = (bet, round(area if area else g.area))
+
+    # lager (buller, översvämning, förorenad mark, kulturmiljö ...): för varje adress de objekt
+    # som ligger inom lagrets radie, som [lager, objekt, meter]
+    lager = list(ex.get('lager', []))
+    if ex.get('nationella'):
+        xs, ys = [x[2] for x in adr], [x[3] for x in adr]
+        lager += ex['nationella'](a.kod, (min(xs) - 2000, min(ys) - 2000, max(xs) + 2000, max(ys) + 2000))
+    lhits = collections.defaultdict(list)
+    for li, L in enumerate(lager):
+        obj = L['o']
+        if not obj:
+            continue
+        tree = shapely.STRtree([g for _, g in obj])
+        r = L.get('radie', 0)
+        q = shapely.buffer(pts, r) if r else pts
+        ai, gi = tree.query(q, predicate='intersects')
+        for i, j in zip(ai, gi):
+            m = round(obj[int(j)][1].distance(pts[int(i)]))
+            lhits[int(i)].append((li, int(j), m))
+    # högst åtta träffar per lager och adress, närmast först
+    for i, h in lhits.items():
+        h.sort(key=lambda t: (t[0], t[2]))
+        flat, per = [], collections.Counter()
+        for t in h:
+            per[t[0]] += 1
+            if per[t[0]] <= 8:
+                flat += list(t)
+        lhits[i] = flat
+    if lager:
+        json.dump({'l': [{k: v for k, v in L.items() if k != 'o'} | {'o': [o for o, _ in L['o']]} for L in lager]},
+                  open(ut + 'lager.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+        for L in lager:
+            print(f"  lager {L['id']}: {len(L['o'])} objekt")
+    elif os.path.exists(ut + 'lager.json'):
+        os.remove(ut + 'lager.json')
 
     E0, N0 = min(x[2] for x in adr), min(x[3] for x in adr)
     streets = collections.OrderedDict()
@@ -251,8 +329,10 @@ def bygg(a):
                 fids += [int(j), round(fgeo[int(j)].distance(pts[i]))]
         # samma kolumner som Göteborg och Partille; det som saknas är -1 eller null.
         # Kolumn 17 är planbestämmelser som täcker punkten (index i planer.json "b").
+        # Kolumn 18 är träffar i lager.json: [lager, objekt, meter, lager, objekt, meter, ...].
+        fa = fastighet.get(i, (None, None))
         rows.append([-1, -1, None, None, -1, None, None, None, None, None, None, fids,
-                     None, None, -1, -1, None, bcov.get(i, [])])
+                     fa[0], fa[1], -1, -1, None, bcov.get(i, []), lhits.get(i, [])])
     B = 5000
     for f in os.listdir(ut + 'm'):
         os.remove(ut + 'm/' + f)
@@ -260,15 +340,15 @@ def bygg(a):
         json.dump(rows[s:s + B], open(f'{ut}m/{s // B}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     gm = json.load(open(PORTAL + 'miljo-meta.json'))
     meta = {k: gm[k] for k in ('leqb', 'maxb', 'radon')}
-    meta.update({'cols': gm['cols'] + ['geoteknik', 'bestammelser'], 'block': B})
+    meta.update({'cols': gm['cols'] + ['geoteknik', 'bestammelser', 'lager'], 'block': B})
     json.dump(meta, open(ut + 'miljo-meta.json', 'w'), ensure_ascii=False)
 
     if len(adr) >= KSTEG:
         raise SystemExit(f'{len(adr)} adresser får inte plats före nästa kommuns nummer ({KSTEG})')
     sk = [] if a.utan_skolor else skolor(a.kod)
-    json.dump({'stops': [], 'schools': sk, 'pre': [], 'shops': [], 'pharm': []},
+    json.dump({'stops': ex.get('stops', []), 'schools': sk, 'pre': ex.get('pre', []), 'shops': [], 'pharm': []},
               open(ut + 'service.json', 'w'), ensure_ascii=False, separators=(',', ':'))
-    print(f'{a.id}: {len(adr)} adresser, {len(cov)} i en plan ur NGP, {len(ptab)} planer, '
+    print(f'{a.id}: {len(adr)} adresser, {len(cov)} i en gällande plan, {len(ptab)} planer, '
           f'{len(btxt)} bestämmelser, {len(fut)} nya eller pågående planer, {len(sk)} skolor')
 
     post = {'id': a.id, 'namn': a.namn, 'kommun': a.kommun, 'kod': a.kod,
@@ -282,6 +362,18 @@ def bygg(a):
                                    ['Planerat i området', 'Lantmäteriet, nya och pågående detaljplaner i NGP'],
                                    ['Fastighetsavgift', 'Skatteverket, belopp och procent för inkomståret 2026']],
                       'b-map-src': f'Adresspunkter ur {a.adresskalla.split(",")[0]}s adressregister. Streckade ytor är nya och pågående detaljplaner i Lantmäteriets underlag. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.'}
+    if getattr(a, 'kt', None):
+        post['kt'] = a.kt
+    if getattr(a, 'har', None):
+        post['har'] = a.har
+    if getattr(a, 'ngpflagga', None) is not None:
+        post['ngp'] = a.ngpflagga
+    if getattr(a, 'saknas', None):
+        post['saknas'] = a.saknas
+    if getattr(a, 'plansida', None):
+        post['plansida'] = a.plansida  # kommunens lista över pågående planarbete
+    if getattr(a, 'planarkiv', None):
+        post['planarkiv'] = a.planarkiv  # kommunens sida om gällande detaljplaner
     registrera(post)
     sokindex()
 

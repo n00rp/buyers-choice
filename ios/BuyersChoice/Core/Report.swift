@@ -124,7 +124,7 @@ struct FutureItem: Identifiable {
         let f = feature
         func ok(_ s: String) -> Bool { Txt.clean(s).count > 3 }
         if isProject {
-            return [("Typ", f.k), ("Status", f.t), ("Tidsplan", f.b), ("Ansvarig", f.a.isEmpty ? "" : "Kommunens \(f.a)verksamhet"),
+            return [("Typ", f.k), ("Status", f.t), ("Tidsplan", f.b), ("Om projektet", f.r), ("Ansvarig", f.a.isEmpty ? "" : "Kommunens \(f.a)verksamhet"),
                     ("Avstånd", m == 0 ? "Vid adressen" : "\(Txt.dist(m)) från adresspunkten")].filter { !$0.1.isEmpty }
         }
         var rows: [(String, String)] = [
@@ -144,7 +144,7 @@ struct FutureItem: Identifiable {
 
     var summary: String {
         let f = feature
-        if isProject { return [f.t, f.b].filter { !$0.isEmpty }.joined(separator: ". ") }
+        if isProject { return [f.t, f.b, Txt.shorten(f.r, to: 160)].filter { !$0.isEmpty }.joined(separator: ". ") }
         let sub = [f.n.isEmpty ? "" : f.k, f.t != f.k ? f.t : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         let txt = Txt.clean(Txt.clean(f.b).count > 3 ? f.b : f.r)
         return (sub.isEmpty ? "" : sub + ". ") + Txt.shorten(txt, to: 200)
@@ -305,5 +305,61 @@ extension Txt {
     static func lowerFirst(_ s: String) -> String {
         guard let f = s.first else { return s }
         return f.lowercased() + s.dropFirst()
+    }
+}
+
+/// Ett lager i lager.json som text: vad som gäller vid adresspunkten eller närmast. Neutral, med källa.
+struct LayerFact: Identifiable {
+    let layer: Layer
+    let text: String
+    let links: [(String, URL)]
+    var id: String { layer.id }
+
+    init(layer L: Layer, hits: [([String], Int)]) {
+        layer = L
+        func name(_ o: [String], long: Bool) -> String {
+            let n = o.first ?? "", d = o.count > 1 ? o[1] : ""
+            if d.isEmpty { return n }
+            // korta detaljer inom parentes, längre beskrivningar som egen mening
+            return d.count <= 60 ? "\(n) (\(d))" : (long ? "\(n). \(d)" : n)
+        }
+        let inside = hits.filter { $0.1 == 0 }
+        let near = hits.filter { $0.1 > 0 }
+        var t: String
+        switch L.satt {
+        case "inom":
+            t = inside.isEmpty ? L.tom : L.inText
+        case "yta":
+            if !inside.isEmpty { t = L.inText }
+            else if let n = near.first { t = L.nara.replacingOccurrences(of: "{d}", with: Txt.dist(n.1)) }
+            else { t = L.tom }
+        case "hogst":
+            if let top = hits.max(by: { $0.0.first ?? "" < $1.0.first ?? "" }) {
+                t = L.inText.replacingOccurrences(of: "{n}", with: top.0.first ?? "").replacingOccurrences(of: " {lag}", with: "")
+            } else { t = L.tom }
+        default: // lista
+            if !inside.isEmpty {
+                let names = inside.prefix(3).map { name($0.0, long: inside.count == 1) }
+                t = L.inText.replacingOccurrences(of: "{n}", with: names.joined(separator: "; "))
+                if inside.count > 3 { t += " Ytterligare \(inside.count - 3) objekt finns på samma plats." }
+                if !near.isEmpty, !L.nara.isEmpty {
+                    t += " Inom \(Txt.dist(near.map(\.1).max() ?? 0)) finns ytterligare \(near.count) objekt."
+                }
+            } else if !near.isEmpty, !L.nara.isEmpty {
+                let rows = near.prefix(3).map { L.nara.replacingOccurrences(of: "{n}", with: name($0.0, long: false)).replacingOccurrences(of: "{d}", with: Txt.dist($0.1)) }
+                t = (L.naraIntro.isEmpty ? "" : L.naraIntro + " ") + rows.joined(separator: ". ") + "."
+                if near.count > 3 { t += " Totalt \(near.count) objekt i närheten." }
+            } else {
+                t = L.tom
+            }
+        }
+        text = t
+        let shown = (L.satt == "lista" ? (inside.isEmpty ? Array(near.prefix(3)) : Array(inside.prefix(3))) : Array(inside.prefix(1)))
+        var seen = Set<String>()
+        links = shown.compactMap { h in
+            guard h.0.count > 2, let u = URL(string: h.0[2]), u.scheme == "https", !seen.contains(u.absoluteString) else { return nil }
+            seen.insert(u.absoluteString)
+            return ("Läs mer om \(h.0.first ?? "området")", u)
+        }
     }
 }

@@ -127,7 +127,7 @@ struct PropertySection: View {
             if plans.isEmpty, K.ngp {
                 VStack(alignment: .leading, spacing: 10) {
                     Notice(text: "Den gällande planen saknas i underlaget. Lantmäteriets plattform har bara de planer som kommunen har lämnat in, och för \(K.namn) är det främst nya planer. Fråga \(K.planOrg) vilken detaljplan som gäller och be om plankartan. Den visar till exempel hur mycket som får byggas.")
-                    if let u = K.karta { Link(destination: u) { Label("Kommunens webbplats", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
+                    if let u = K.planarkiv ?? K.karta { Link(destination: u) { Label(K.planarkiv != nil ? "Kommunens detaljplaner" : "Kommunens webbplats", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
                 }
             } else if plans.isEmpty {
                 Notice(text: "Utan detaljplan prövas bygglov mot översiktsplanen och plan- och bygglagens allmänna regler. \(K.planOrg) kan svara på vad som gäller för just den här platsen.")
@@ -256,19 +256,34 @@ struct EnvironmentSection: View {
     }
 
     @ViewBuilder private func lite(_ r: EnvRow, _ K: Kommun) -> some View {
+        let groups = model.layerFacts()
+        let mark = groups.first { $0.grupp == "Vatten och mark" }?.facts ?? []
         Card {
             Text("Vatten och mark").font(BCFont.serif(20))
             if let g = GeoText(r.geo) {
                 FactRow(title: "Geotekniska utredningar", text: g.text, source: "\(K.org), kartlagret geotekniska utredningar. Fråga kommunen om en kopia.")
                 Hairline()
             }
+            ForEach(mark) { f in
+                LayerFactRow(fact: f)
+                Hairline()
+            }
             FactRow(title: "Skred och markförhållanden", text: "Det finns ingen öppen skreddata per adress. Planbeskrivningen till detaljplanen beskriver ofta markförhållandena, och länken finns under Fastighet och detaljplan.", source: "Statens geotekniska institut.")
             Hairline()
             FactRow(title: "Markradon", text: "Ingen öppen radonkarta per adress från kommunen. Radonhalten inomhus beror på huset, och bara en mätning visar den faktiska halten.", source: K.org + ".")
         }
+        ForEach(groups.filter { $0.grupp != "Vatten och mark" }, id: \.grupp) { g in
+            Card {
+                Text(g.grupp).font(BCFont.serif(20))
+                ForEach(Array(g.facts.enumerated()), id: \.element.id) { i, f in
+                    if i > 0 { Hairline() }
+                    LayerFactRow(fact: f)
+                }
+            }
+        }
         VStack(alignment: .leading, spacing: 10) {
             Notice(text: "Saknas för \(K.namn). \(K.kommunNamn.isEmpty ? K.namn + " kommun" : K.kommunNamn) publicerar inte \(K.saknas ?? "miljödata") som öppna data som går att läsa per adress. Uppgifterna kan finnas i kommunens webbkarta eller hos kommunens miljöförvaltning.")
-            if let u = K.karta { Link(destination: u) { Label("Öppna kommunens webbkarta", systemImage: "map") }.buttonStyle(PillButtonStyle()) }
+            if let u = K.karta { Link(destination: u) { Label("Kommunens webbplats", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
         }
     }
 
@@ -306,6 +321,25 @@ struct EnvironmentSection: View {
 
 extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+/// En rad ur lager.json: rubrik, text, förklaring, länkar och källa.
+struct LayerFactRow: View {
+    let fact: LayerFact
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(fact.layer.titel).font(BCFont.semibold(15)).foregroundStyle(Theme.text)
+            Text(fact.text).font(BCFont.body(15)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+            if !fact.layer.not.isEmpty {
+                Text(fact.layer.not).font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(fact.links.enumerated()), id: \.offset) { _, l in
+                Link(destination: l.1) { Label(l.0, systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
+            }
+            SourceText("Källa: " + fact.layer.kalla + ".")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 // MARK: - Planer i området
@@ -366,8 +400,10 @@ struct AreaSection: View {
 
             if !K.has(.planarbete) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Notice(text: K.text("b-fut-note") ?? "Pågående detaljplaner finns inte som öppna kartdata från \(K.org). Kommunen listar dem på sin webbplats.")
-                    if let u = K.plansida ?? (K.ngp ? K.karta : nil) { Link(destination: u) { Label("Pågående detaljplanering", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
+                    if let note = K.text("b-fut-note") ?? Optional("Pågående detaljplaner finns inte som öppna kartdata från \(K.org). Kommunen listar dem på sin webbplats."), !note.isEmpty {
+                        Notice(text: note)
+                    }
+                    if let u = K.plansida ?? (K.ngp ? K.karta : nil) { Link(destination: u) { Label("Allt pågående planarbete hos kommunen", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
                 }
             }
         }
@@ -482,8 +518,9 @@ struct FutureRow: View {
                     if kommun.has(.op) {
                         Link(destination: URL(string: data.url ?? "https://oversiktsplan.goteborg.se/")!) { Label("Digitala översiktsplanen", systemImage: "arrow.up.right.square") }
                         Text("Översiktsplanen öppnas på startsidan. Sök på ”\(item.feature.title)” i planen. Staden har inga direktlänkar till enskilda objekt.").font(BCFont.caption).foregroundStyle(Theme.faint)
-                    } else if let u = kommun.karta {
-                        Link(destination: u) { Label("Kommunens karta", systemImage: "arrow.up.right.square") }
+                    } else if item.links.isEmpty, let u = kommun.planarkiv ?? kommun.karta {
+                        // Ingen egen sida för just den här planen: kommunens planarkiv i stället.
+                        Link(destination: u) { Label(kommun.planarkiv != nil ? "Kommunens detaljplaner" : "Kommunens webbplats", systemImage: "arrow.up.right.square") }
                     }
                     ForEach(Array(item.links.enumerated()), id: \.offset) { _, l in Link(destination: l.1) { Label(l.0, systemImage: "arrow.up.right.square") } }
                 }
@@ -495,8 +532,8 @@ struct FutureRow: View {
                     Link(destination: l.1) { Label(l.0, systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
                 } else if kommun.has(.op) {
                     Link(destination: URL(string: data.url ?? "https://oversiktsplan.goteborg.se/")!) { Label("Digitala översiktsplanen", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
-                } else if let u = kommun.karta {
-                    Link(destination: u) { Label("Kommunens karta", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
+                } else if let u = kommun.planarkiv ?? kommun.karta {
+                    Link(destination: u) { Label(kommun.planarkiv != nil ? "Kommunens detaljplaner" : "Kommunens webbplats", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
                 }
             }
         }
@@ -517,8 +554,12 @@ struct ServiceSection: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Närservice", lead: "Avstånd fågelvägen från adresspunkten.")
             if K.has(.stops) {
-                category("Kollektivtrafik", "bus", store.nearby(S.stops, to: a, limit: 5), source: "Källa: Västtrafiks hållplatslägen och linjesträckningar via Trafikkontorets öppna geodata. Linjerna är de vars sträckning går förbi hållplatsen. Tidtabell och vilka turer som stannar finns hos Västtrafik.") { x in
-                    LineChips(lines: x.place.lines.compactMap { S.lines.indices.contains($0) ? S.lines[$0] : nil })
+                category("Kollektivtrafik", "bus", store.nearby(S.stops, to: a, limit: 5), source: K.text("b-stops-src") ?? "Källa: Västtrafiks hållplatslägen och linjesträckningar via Trafikkontorets öppna geodata. Linjerna är de vars sträckning går förbi hållplatsen. Tidtabell och vilka turer som stannar finns hos Västtrafik.") { x in
+                    if let u = x.place.link {
+                        Link(destination: u) { Label("Avgångstavla", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
+                    } else {
+                        LineChips(lines: x.place.lines.compactMap { S.lines.indices.contains($0) ? S.lines[$0] : nil })
+                    }
                 }
             } else {
                 Card {
@@ -532,8 +573,12 @@ struct ServiceSection: View {
                 meta(x.place.address + (x.place.grades.isEmpty ? "" : " · årskurs \(x.place.grades)") + inOther(x.place, K))
             }
             category("Förskolor", "figure.and.child.holdinghands", store.nearby(S.preschools, to: a, limit: 5),
-                     source: K.has(.miljo) ? "Källa: Göteborgs Stad, Hitta förskolor. Plats söks hos staden och styrs inte av avståndet." : "Källa: \(K.org)s karta över förskolor och Göteborgs Stads förskolelista för förskolor nära gränsen. Plats söks hos kommunen där barnet bor.") { x in
-                meta(x.place.address + (x.place.subtype.isEmpty ? "" : " · " + x.place.subtype.lowercased()) + inOther(x.place, K))
+                     source: K.has(.miljo) ? "Källa: Göteborgs Stad, Hitta förskolor. Plats söks hos staden och styrs inte av avståndet." : K.text("b-pre-src") ?? "Källa: \(K.org)s karta över förskolor och Göteborgs Stads förskolelista för förskolor nära gränsen. Plats söks hos kommunen där barnet bor.") { x in
+                let m = x.place.address + (x.place.subtype.isEmpty ? "" : " · " + x.place.subtype.lowercased()) + inOther(x.place, K)
+                if !m.isEmpty { meta(m) }
+                if let u = x.place.link {
+                    Link(destination: u) { Label("Förskolans sida", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
+                }
             }
             category("Gymnasieskolor", "building.columns", store.nearby(S.schools, to: a, limit: 3) { $0.level == "gy" }, source: "Källa: Skolverkets skolenhetsregister.") { x in
                 meta(x.place.address + inOther(x.place, K))

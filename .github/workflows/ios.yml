@@ -67,7 +67,10 @@ jobs:
 
       - name: Skärmbilder
         if: success() && (github.event_name != 'workflow_dispatch' || inputs.screenshots)
-        run: scripts/screenshots.sh "$SIM" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/BuyersChoice.app" "$RUNNER_TEMP/shots"
+        # Datan läses från commiten som byggs, så att ändrad data syns innan den är publicerad.
+        env:
+          DATA_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/portal/
+        run: scripts/screenshots.sh "$SIM" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/BuyersChoice.app" "$RUNNER_TEMP/shots" "$DATA_URL"
 
       - uses: actions/upload-artifact@v4
         if: success() && (github.event_name != 'workflow_dispatch' || inputs.screenshots)
