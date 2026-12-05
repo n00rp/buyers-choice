@@ -5,11 +5,21 @@ import CoreLocation
 enum AppConfig {
     /// Var appen hämtar de förberäknade JSON-filerna. Sätts med BCDataURL i project.yml,
     /// så att datan kan flyttas till en annan värd utan kodändring.
-    static let dataBase: URL = (Bundle.main.object(forInfoDictionaryKey: "BCDataURL") as? String)
+    static let dataBase: URL = (debugData ?? Bundle.main.object(forInfoDictionaryKey: "BCDataURL") as? String)
         .flatMap { URL(string: $0) }
         .flatMap { $0.scheme == "https" ? $0 : nil }
         ?? URL(string: "https://n00rp.github.io/buyers-choice/")!
     static let portal = URL(string: "https://n00rp.github.io/buyers-choice/")!
+
+    /// Skärmbildsskriptet i molnbygget kan läsa datan från grenen som byggs: -uiData <url>.
+    /// Bara i testbyggen, aldrig i TestFlight eller App Store.
+    private static var debugData: String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "uiData")
+        #else
+        return nil
+        #endif
+    }
 }
 
 /// Hämtar filer från portalen. Svaren sparas i URLCache, så appen fungerar utan nät när filerna har hämtats en gång.
@@ -67,6 +77,7 @@ final class DataStore {
     @ObservationIgnored private var envMetaCache: [Int: EnvMeta] = [:]
     @ObservationIgnored private var shardCache: [String: [Any]] = [:]
     @ObservationIgnored private var futureCache: [Int: FutureData] = [:]
+    @ObservationIgnored private var layerCache: [Int: [Layer]] = [:]
     @ObservationIgnored private var planWorkCache: PlanWorkData?
     @ObservationIgnored private var komTasks: [Int: Task<Void, Error>] = [:]
     @ObservationIgnored private var sokCache: [String: [LazyStreet]] = [:]
@@ -190,6 +201,14 @@ final class DataStore {
         return nil
     }
 
+    /// Som address(key:), men laddar kommunen först om den inte är laddad (t.ex. "Borås:Brodalsgatan 17E").
+    func addressLoading(key: String) async -> Address? {
+        if let a = address(key: key) { return a }
+        guard let colon = key.firstIndex(of: ":"), let i = Kommun.all.firstIndex(where: { $0.namn == String(key[..<colon]) }) else { return nil }
+        try? await loadKommun(i)
+        return address(key: key)
+    }
+
     func address(key: String) -> Address? {
         var km = 0
         var label = key
@@ -305,6 +324,16 @@ final class DataStore {
         let f = try await Task.detached { try Parse.future(d) }.value
         futureCache[a.kommun] = f
         return f
+    }
+
+    /// Kommunens lager.json, om kommunen har en. Saknas filen blir listan tom.
+    func layers(for a: Address) async -> [Layer] {
+        if let l = layerCache[a.kommun] { return l }
+        let K = Kommun.all[a.kommun]
+        guard K.lazy, let d = try? await Remote.shared.data(K.dir + "lager.json"),
+              let l = try? await Task.detached(operation: { try Parse.layers(d) }).value else { return [] }
+        layerCache[a.kommun] = l
+        return l
     }
 
     func planWork() async -> PlanWorkData? {

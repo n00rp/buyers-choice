@@ -111,6 +111,7 @@ enum Parse {
         out.stops = rows("stops").enumerated().map { i, r in
             var p = base(r, .stop, i)
             p.lines = (at(r, 3) as? [Any] ?? []).compactMap { int($0) }
+            p.link = httpsURL(at(r, 4))
             return p
         }
         out.schools = rows("schools").enumerated().map { i, r in
@@ -128,6 +129,7 @@ enum Parse {
             p.code = str(at(r, 4)) ?? ""
             p.subtype = str(at(r, 5)) ?? ""
             p.kommunName = str(at(r, 6)) ?? ""
+            p.link = httpsURL(at(r, 7))
             return p
         }
         out.shops = rows("shops").enumerated().map { i, r in
@@ -180,7 +182,27 @@ enum Parse {
             e.geo = c > 0 ? .covered(count: c, latest: str(at(g, 1)), earliest: str(at(g, 2))) : .nearest(int(at(g, 1)))
         }
         e.best = (at(r, 17) as? [Any] ?? []).compactMap { int($0) }
+        let lh = (at(r, 18) as? [Any] ?? []).compactMap { int($0) }
+        var j = 0
+        while j + 2 < lh.count { e.lager.append((l: lh[j], o: lh[j + 1], m: lh[j + 2])); j += 3 }
         return e
+    }
+
+    static func httpsURL(_ v: Any?) -> URL? {
+        str(v).flatMap { $0.isEmpty ? nil : URL(string: $0) }.flatMap { $0.scheme == "https" ? $0 : nil }
+    }
+
+    // MARK: Lager
+
+    static func layers(_ data: Data) throws -> [Layer] {
+        guard let d = try json(data) as? [String: Any] else { throw DataError.format("lager.json") }
+        return (d["l"] as? [Any] ?? []).compactMap { any in
+            guard let l = any as? [String: Any] else { return nil }
+            func s(_ k: String) -> String { str(l[k]) ?? "" }
+            let objs = (l["o"] as? [Any] ?? []).map { ($0 as? [Any] ?? []).map { str($0) ?? "" } }
+            return Layer(id: s("id"), grupp: s("grupp"), titel: s("titel"), satt: s("satt"), inText: s("in"), nara: s("nara"),
+                         naraIntro: s("nara_intro"), tom: s("tom"), not: s("not"), kalla: s("kalla"), objects: objs)
+        }
     }
 
     // MARK: Framtid

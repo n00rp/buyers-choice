@@ -17,6 +17,8 @@ struct Kommun: Identifiable, Hashable {
     let har: Set<Feature>
     var karta: URL? = nil
     var plansida: URL? = nil
+    /// Kommunens sida om gällande detaljplaner. Länkas bara när en plan saknar egen länk.
+    var planarkiv: URL? = nil
     var saknas: String? = nil
     /// Kommunens fullständiga namn, t.ex. "Uppsala kommun".
     var kommunNamn: String = ""
@@ -82,6 +84,8 @@ struct Kommun: Identifiable, Hashable {
                        hamtad: d["hamtad"] as? String ?? "", har: har,
                        karta: (d["karta"] as? String).flatMap(URL.init(string:)), saknas: d["saknas"] as? String)
         k.kommunNamn = d["kommun"] as? String ?? namn
+        k.plansida = (d["plansida"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+        k.planarkiv = (d["planarkiv"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
         k.fixedBase = b
         k.crs = Parse.int(d["crs"]) ?? 3006
         k.lazy = true
@@ -211,6 +215,8 @@ struct Place: Identifiable {
     var subtype: String = ""
     var kommunName: String = "" // skolor och förskolor nära kommungränsen
     var crs: Int = 3007
+    /// Sidan om förskolan, eller hållplatsens avgångstavla.
+    var link: URL? = nil
 
     var coordinate: CLLocationCoordinate2D { Sweref.toWGS84(e: e, n: n, crs: crs) }
 }
@@ -264,6 +270,29 @@ struct EnvRow {
     var geo: GeoInfo?
     /// Planbestämmelser som täcker adresspunkten (index i planer.json "b"), bara för NGP-kommuner.
     var best: [Int] = []
+    /// Träffar i lager.json: lager, objekt och avstånd i meter (0 = adresspunkten ligger i objektet).
+    var lager: [(l: Int, o: Int, m: Int)] = []
+}
+
+// MARK: - Lager (lager.json)
+
+/// Ett kartlager som räknats mot adresserna, t.ex. förorenade områden eller strandskydd.
+/// Texterna kommer från datan, så att nya lager kan läggas till utan ny app.
+struct Layer {
+    /// "inom": bara om punkten ligger i en yta. "yta": inom eller närmaste avstånd.
+    /// "lista": objekten vid punkten eller de närmaste. "hogst": högsta bandet (t.ex. buller).
+    let id: String
+    let grupp: String
+    let titel: String
+    let satt: String
+    let inText: String
+    let nara: String
+    let naraIntro: String
+    let tom: String
+    let not: String
+    let kalla: String
+    /// [namn, detalj, länk]
+    let objects: [[String]]
 }
 
 /// En planbestämmelse ur NGP: kategori, text och om den är en användningsbestämmelse.

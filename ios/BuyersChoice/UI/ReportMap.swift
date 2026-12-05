@@ -290,7 +290,7 @@ struct MapLegend: View {
             item("Förskola", PoiDot(kind: .preschool))
             if kommun.has(.shops) { item("Livsmedelsbutik", PoiDot(kind: .shop)) }
             if kommun.has(.planarbete) { item("Pågående planarbete", WorkBadge(building: false).scaleEffect(0.7).frame(width: 16, height: 16)) }
-            item(kommun.has(.op) ? "Planerat enligt översiktsplanen" : "Samhällsbyggnadsprojekt",
+            item(kommun.has(.op) ? "Planerat enligt översiktsplanen" : kommun.lazy ? "Planer och projekt" : "Samhällsbyggnadsprojekt",
                  RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.future, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 12, height: 12))
         }
     }
@@ -325,6 +325,9 @@ struct FullMapView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(DataStore.self) private var store
     @State private var selected: String?
+    /// Länkar öppnas ovanpå kartan. Rapportens egen webbvy ligger under helskärmskartan och
+    /// visades förut först när kartan stängts.
+    @State private var safari: URL?
 
     var body: some View {
         let layers = MapLayers(model: model, store: store)
@@ -375,6 +378,11 @@ struct FullMapView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 4)
         }
+        .environment(\.openURL, OpenURLAction { url in
+            if url.scheme == "https" { safari = url; return .handled }
+            return .systemAction
+        })
+        .sheet(item: $safari) { SafariView(url: $0).ignoresSafeArea() }
         .task {
             // Skärmbildsskriptet kan välja en plan på kartan: -uiMap shape eller -uiMap work
             guard let m = UserDefaults.standard.string(forKey: "uiMap") else { return }

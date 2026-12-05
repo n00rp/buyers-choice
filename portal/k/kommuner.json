@@ -46,9 +46,9 @@
   "namn": "Borås",
   "kommun": "Borås Stad",
   "kod": "1490",
-  "hamtad": "2026-11-29",
+  "hamtad": "2026-12-05",
   "karta": "https://www.boras.se/",
-  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning och markradon",
   "org": "Borås Stad",
   "kt": {
    "b-kallor": [
@@ -57,24 +57,64 @@
      "Borås Stad, adresser (öppna data, CC0)"
     ],
     [
-     "Detaljplaner och planbestämmelser",
+     "Fastigheter",
+     "Borås Stad, fastighetsytor (öppna data, CC0)"
+    ],
+    [
+     "Gällande detaljplaner",
+     "Borås Stad, planöversikt med plankartor i stadens kartportal"
+    ],
+    [
+     "Planbestämmelser",
      "Lantmäteriet, Nationella geodataplattformen (NGP), inlämnade av Borås Stad (CC0)"
+    ],
+    [
+     "Planer i området",
+     "Borås Stad, pågående detaljplaner, planprogram och Borås bygger; Lantmäteriet, nya planer i NGP"
+    ],
+    [
+     "Kulturhistoriskt utpekad bebyggelse",
+     "Borås Stad, kulturhistoriskt utpekad bebyggelse"
+    ],
+    [
+     "Förorenad mark",
+     "Länsstyrelserna, EBH-stödet, potentiellt förorenade områden (CC0)"
+    ],
+    [
+     "Riksintresse kulturmiljö",
+     "Riksantikvarieämbetet och länsstyrelserna (CC0)"
+    ],
+    [
+     "Strandskydd",
+     "Länsstyrelsen i Västra Götalands län (CC0)"
+    ],
+    [
+     "Förskolor och hållplatser",
+     "Borås Stad, förskolor och hållplatsområden"
     ],
     [
      "Skolor",
      "Skolverkets skolenhetsregister, aktiva skolenheter"
     ],
     [
-     "Planerat i området",
-     "Lantmäteriet, nya och pågående detaljplaner i NGP"
-    ],
-    [
      "Fastighetsavgift",
      "Skatteverket, belopp och procent för inkomståret 2026"
     ]
    ],
-   "b-map-src": "Adresspunkter ur Borås Stads adressregister. Streckade ytor är nya och pågående detaljplaner i Lantmäteriets underlag. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet."
+   "b-plan-src": "Källa: Borås Stad, planöversikten med plankartor i stadens kartportal. Planbestämmelserna i text kommer från Lantmäteriets plattform (NGP) och finns bara för planer som staden har lämnat in där. Adresspunkten har jämförts med planernas gränser.",
+   "b-miljo-lead": "Mark, strandskydd och kulturmiljö vid adresspunkten, ur länsstyrelsernas och Borås Stads öppna data.",
+   "b-fut-lead": "Pågående detaljplaner och planprogram, nya planer och stadens byggprojekt inom 1,5 km från adressen.",
+   "b-fut-note": "",
+   "b-stops-src": "Källa: Borås Stad, hållplatsområden med länk till Västtrafiks avgångstavla. Linjer och tidtabell finns hos Västtrafik.",
+   "b-pre-src": "Källa: Borås Stads karta över förskolor. Plats söks hos staden och styrs inte av avståndet.",
+   "b-map-src": "Adresspunkter ur Borås Stads adressregister. Streckade ytor är pågående och nya detaljplaner och stadens byggprojekt. Avstånd fågelvägen från adresspunkten."
   },
+  "har": {
+   "stops": 1
+  },
+  "ngp": 0,
+  "plansida": "https://www.boras.se/bobyggaochtrafik/byggprojektochsamhallsplanering/detaljplanering/pagaendeplanarbete.4.3cc917c815870110c129cef7.html",
+  "planarkiv": "https://www.boras.se/bobyggaochtrafik/byggprojektochsamhallsplanering/detaljplanering/gallandedetaljplaner.4.168a9a3c158fdc7204c27aac.html",
   "b": 298000000
  },
  {
