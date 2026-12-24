@@ -9,7 +9,7 @@
   "har": {},
   "hamtad": "2026-11-28",
   "karta": "https://helsingborg.se/",
-  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning och markradon",
   "kt": {
    "b-map-src": "Adresspunkter ur Helsingborgs stads adressregister. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.",
    "b-plan-src": "Källa: Helsingborgs stad, gällande detaljplaneområden (öppna data, CC BY 4.0). Staden publicerar planernas gränser och beteckning, inte plantyp, namn eller plankarta. Fråga staden om plankartan. Adresspunkten har jämförts med planernas gränser.",
@@ -30,6 +30,14 @@
      "Helsingborgs stad, förskolor (CC BY 4.0)"
     ],
     [
+     "Förorenad mark",
+     "Länsstyrelserna, EBH-stödet, potentiellt förorenade områden (CC0)"
+    ],
+    [
+     "Riksintresse kulturmiljö",
+     "Riksantikvarieämbetet och länsstyrelserna (CC0)"
+    ],
+    [
      "Skolor",
      "Skolverkets skolenhetsregister, aktiva skolenheter"
     ],
@@ -39,7 +47,13 @@
     ]
    ]
   },
-  "b": 256600000
+  "b": 256600000,
+  "ruta": [
+   350140,
+   6199367,
+   374091,
+   6232658
+  ]
  },
  {
   "id": "boras",
@@ -115,7 +129,13 @@
   "ngp": 0,
   "plansida": "https://www.boras.se/bobyggaochtrafik/byggprojektochsamhallsplanering/detaljplanering/pagaendeplanarbete.4.3cc917c815870110c129cef7.html",
   "planarkiv": "https://www.boras.se/bobyggaochtrafik/byggprojektochsamhallsplanering/detaljplanering/gallandedetaljplaner.4.168a9a3c158fdc7204c27aac.html",
-  "b": 298000000
+  "b": 298000000,
+  "ruta": [
+   358779,
+   6381301,
+   397590,
+   6422884
+  ]
  },
  {
   "id": "gavle",
@@ -129,7 +149,7 @@
   },
   "hamtad": "2026-11-28",
   "karta": "https://gis.gavle.se/pubs/smart/?karta=planarkiv",
-  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
+  "saknas": "trafikbuller, luftkvalitet, skyfall, översvämning och markradon",
   "kt": {
    "b-map-src": "Adresspunkter ur Gävle kommuns baskarta. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.",
    "b-plan-src": "Källa: Gävle kommun, detaljplaner (öppna data, CC0), med länk till kommunens planarkiv där plankarta och bestämmelser finns. Adresspunkten har jämförts med planernas gränser. En fastighet kan sträcka sig över fler planer än den som adresspunkten ligger i.",
@@ -150,6 +170,14 @@
      "Gävle kommun (CC0)"
     ],
     [
+     "Förorenad mark",
+     "Länsstyrelserna, EBH-stödet, potentiellt förorenade områden (CC0)"
+    ],
+    [
+     "Riksintresse kulturmiljö",
+     "Riksantikvarieämbetet och länsstyrelserna (CC0)"
+    ],
+    [
      "Skolor",
      "Skolverkets skolenhetsregister, aktiva skolenheter"
     ],
@@ -159,6 +187,12 @@
     ]
    ]
   },
-  "b": 436000000
+  "b": 436000000,
+  "ruta": [
+   598509,
+   6683362,
+   629715,
+   6770482
+  ]
  }
 ]

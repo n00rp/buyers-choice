@@ -20,7 +20,7 @@ final class ReportModel {
         // Hämtas i tur och ordning. async let med try? kraschade i Swift-körtiden (swift_task_dealloc).
         let e = try? await store.env(for: address)
         let f = try? await store.future(for: address)
-        let pw: PlanWorkData? = store.kommun(address).has(.planarbete) ? await store.planWork() : nil
+        let pw: PlanWorkData? = store.kommun(address).visarPlanarbete ? await store.planWork() : nil
         let ly = await store.layers(for: address)
         meta = e?.0
         row = e?.1

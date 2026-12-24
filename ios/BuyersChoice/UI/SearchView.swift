@@ -68,9 +68,9 @@ struct SearchView: View {
                     .submitLabel(.search)
                     .focused($focused)
                     .onSubmit(submit)
-                    .onChange(of: query) { message = nil }
+                    .onChange(of: query) { _, q in if !q.isEmpty { message = nil } }
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint) }
+                    Button { query = ""; message = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint) }
                         .accessibilityLabel("Rensa")
                 }
             }
@@ -178,7 +178,7 @@ struct SearchView: View {
 
                 PasteButton(payloadType: String.self) { items in
                     guard let s = items.first else { return }
-                    Task { @MainActor in handlePasted(s) }
+                    Task { @MainActor in await handlePasted(s) }
                 }
                 .buttonBorderShape(.capsule)
                 .labelStyle(.titleAndIcon)
@@ -251,13 +251,14 @@ struct SearchView: View {
     private func open(_ a: Address) {
         if let ad = pendingAd { user.setAd(ad, for: a.key); pendingAd = nil }
         query = ""
+        message = nil
         focused = false
         openAddress(a)
     }
 
     private func submit() {
         guard store.isReady else { return }
-        if AdLink.looksLikeURL(query) { handlePasted(query); return }
+        if AdLink.looksLikeURL(query) { let q = query; Task { await handlePasted(q) }; return }
         if let first = store.search(query).first {
             switch first {
             case .address(let k): if let a = store.address(id: k) { open(a) }
@@ -302,7 +303,9 @@ struct SearchView: View {
         loadingKommun = nil
     }
 
-    private func handlePasted(_ s: String) {
+    private func loadingMessage(_ namn: String) { message = "Laddar adresserna i \(namn) …" }
+
+    private func handlePasted(_ s: String) async {
         guard let ad = AdLink.parse(s) else {
             if AdLink.looksLikeURL(s) {
                 message = "Bara länkar till hemnet.se eller booli.se kan kopplas, och de ska börja med https://."
@@ -312,7 +315,13 @@ struct SearchView: View {
             return
         }
         guard store.isReady else { message = "Adresserna laddas fortfarande. Försök igen om en stund."; return }
-        if let a = ad.address(in: store) {
+        let found: Address?
+        do { found = try await ad.addressLoading(in: store, loading: loadingMessage) } catch {
+            Log.write("Annonslänk: kommunen kunde inte laddas: \(error)")
+            message = "Adresserna kunde inte hämtas. Kontrollera att du är ansluten till internet och försök igen."
+            return
+        }
+        if let a = found {
             user.setAd(ad, for: a.key)
             open(a)
         } else {
@@ -329,6 +338,11 @@ struct SearchView: View {
         defer { locating = false }
         do {
             let c = try await location.current()
+            do { try await store.loadKommuner(at: c, loading: loadingMessage) } catch {
+                Log.write("Position: kommunen kunde inte laddas: \(error)")
+                message = "Adresserna kunde inte hämtas. Kontrollera att du är ansluten till internet och försök igen."
+                return
+            }
             if let a = store.nearestAddress(c) {
                 open(a)
             } else {

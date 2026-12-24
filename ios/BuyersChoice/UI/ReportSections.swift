@@ -75,7 +75,7 @@ struct EnvStrip: View {
                     if let p = store.nearby(store.service(model.address).preschools, to: model.address, limit: 1).first {
                         tile("Närmaste förskola", Txt.dist(p.m), p.place.name)
                     }
-                    let nf = r.framtid.filter { $0.m <= 1500 }.count
+                    let nf = r.framtid.filter { $0.m <= 1500 }.count + model.workItems().count
                     tile("Projekt i närheten", nf > 0 ? "\(nf)" : "Inga", "Inom 1,5 km")
                     tile("Buller, luft, skyfall", "Saknas", "Inte öppna data i \(K.namn)")
                 }
@@ -222,6 +222,8 @@ struct EnvironmentSection: View {
     }
 
     @ViewBuilder private func full(_ t: EnvTexts) -> some View {
+        let groups = model.layerFacts()
+        let mark = groups.first { $0.grupp == "Vatten och mark" }?.facts ?? []
         Card {
             HStack { Text("Trafikbuller runt huset").font(BCFont.serif(20)); Spacer(); Text("dBA, beräknat").font(BCFont.caption).foregroundStyle(Theme.muted) }
             noiseRow("Ekvivalent ljudnivå", "2023", t.leq, t.leqLow, "60 vid fasad (småhus), 50 vid uteplats")
@@ -245,13 +247,31 @@ struct EnvironmentSection: View {
             Hairline()
             FactRow(title: "Översvämning och höga vattenstånd", text: t.flood, source: "översiktsplanen, översvämning och höga vattenstånd.")
             Hairline()
-            FactRow(title: "Förorenad mark", text: t.foro, source: "översiktsplanens tematiska tillägg om förorenade områden.")
+            FactRow(title: "Riskområden för förorenad mark", text: t.foro, source: "översiktsplanens tematiska tillägg om förorenade områden.")
             Hairline()
+            ForEach(mark) { f in
+                LayerFactRow(fact: f)
+                Hairline()
+            }
             FactRow(title: "Markradon", text: (t.radon ?? "Ingen uppgift") + ". Radonhalten inomhus beror på huset, och bara en mätning visar den faktiska halten.", source: "översiktsplanen, radon.")
             Hairline()
             FactRow(title: "Farligt gods", text: t.fg, source: "översiktsplanen, transportleder för farligt gods.")
             Hairline()
             FactRow(title: "Skred och markförhållanden", text: "Det finns ingen öppen skreddata per adress för hela staden. SGI:s skredriskkartering gäller främst området längs Göta älv. Planbeskrivningen till detaljplanen beskriver ofta markförhållandena.", source: "Statens geotekniska institut.")
+        }
+        otherLayers(groups)
+    }
+
+    /// Ett kort per lagergrupp utöver Vatten och mark, t.ex. Natur och kulturmiljö.
+    private func otherLayers(_ groups: [(grupp: String, facts: [LayerFact])]) -> some View {
+        ForEach(groups.filter { $0.grupp != "Vatten och mark" }, id: \.grupp) { g in
+            Card {
+                Text(g.grupp).font(BCFont.serif(20))
+                ForEach(Array(g.facts.enumerated()), id: \.element.id) { i, f in
+                    if i > 0 { Hairline() }
+                    LayerFactRow(fact: f)
+                }
+            }
         }
     }
 
@@ -272,15 +292,7 @@ struct EnvironmentSection: View {
             Hairline()
             FactRow(title: "Markradon", text: "Ingen öppen radonkarta per adress från kommunen. Radonhalten inomhus beror på huset, och bara en mätning visar den faktiska halten.", source: K.org + ".")
         }
-        ForEach(groups.filter { $0.grupp != "Vatten och mark" }, id: \.grupp) { g in
-            Card {
-                Text(g.grupp).font(BCFont.serif(20))
-                ForEach(Array(g.facts.enumerated()), id: \.element.id) { i, f in
-                    if i > 0 { Hairline() }
-                    LayerFactRow(fact: f)
-                }
-            }
-        }
+        otherLayers(groups)
         VStack(alignment: .leading, spacing: 10) {
             Notice(text: "Saknas för \(K.namn). \(K.kommunNamn.isEmpty ? K.namn + " kommun" : K.kommunNamn) publicerar inte \(K.saknas ?? "miljödata") som öppna data som går att läsa per adress. Uppgifterna kan finnas i kommunens webbkarta eller hos kommunens miljöförvaltning.")
             if let u = K.karta { Link(destination: u) { Label("Kommunens webbplats", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
@@ -357,8 +369,9 @@ struct AreaSection: View {
                 ? "Pågående planarbete inom 1,5 km och det översiktsplanen pekar ut för framtiden: nya vägar och spår, områden där markanvändningen kan förändras och områden som ska utredas."
                 : K.text("b-fut-lead") ?? "Kommunens planerade samhällsbyggnadsprojekt inom 1,5 km från adressen, till exempel nya gång- och cykelvägar och ledningsarbeten.")
 
-            if K.has(.planarbete), let pw = model.work {
-                Text("Pågående planarbete").font(BCFont.serif(20)).padding(.top, 4)
+            // I en grannkommun visas Göteborgs planarbeten bara när det finns några i närheten.
+            if K.has(.planarbete) || !work.isEmpty, let pw = model.work {
+                Text(K.has(.planarbete) ? "Planarbete och byggen" : "Planarbete och byggen i Göteborg").font(BCFont.serif(20)).padding(.top, 4)
                 if work.isEmpty {
                     Notice(text: "Staden har inget pågående planarbete eller byggprojekt registrerat inom 1,5 km från adressen.")
                 } else {
@@ -374,6 +387,7 @@ struct AreaSection: View {
                 SourceText("Stapeln visar skedet: tidigt skede, samråd, granskning, antagande, laga kraft och byggande. Avstånd fågelvägen till projektets mittpunkt. Källa: Göteborgs Stad, databasen för plan- och byggprojekt.\(pw.updated.map { " Uppgifterna hämtades \($0)." } ?? "")")
             }
 
+            if !K.has(.planarbete), !work.isEmpty { Text("Planerat i \(K.namn)").font(BCFont.serif(20)).padding(.top, 4) }
             if K.has(.op) { Text("Utpekat i översiktsplanen").font(BCFont.serif(20)).padding(.top, 4) }
             if let data = model.future, data.features.isEmpty, !K.has(.op) {
                 // Kommunen har inget kartlager med planerade projekt (t.ex. Gävle och Helsingborg).
@@ -428,7 +442,7 @@ struct PlanWorkRow: View {
             Button { withAnimation(.easeOut(duration: 0.2)) { open.toggle() } } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Circle().fill(item.isBuilding ? Theme.accent : Theme.future).frame(width: 9, height: 9)
+                        Circle().fill(item.isBuilding ? Theme.accent : Theme.ongoing).frame(width: 9, height: 9)
                         Text(w.namn).font(BCFont.semibold(15)).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
                         Spacer()
                         Text(Txt.dist(item.m)).font(BCFont.small).foregroundStyle(Theme.muted)
@@ -753,6 +767,9 @@ struct SourcesSection: View {
             ("Trafikbuller", "Miljöförvaltningen, trafikbullerberäkningar 2023 och 2021", "2026-11-25"),
             ("Luftkvalitet", "Miljöförvaltningen, spridningsberäkningar 2023", "2026-11-25"),
             ("Skyfall, översvämning, radon, förorenad mark, farligt gods, flyg", "Göteborgs Stad, översiktsplanen (oversiktsplan-v4)", "2026-11-25"),
+            ("Förorenad mark", "Länsstyrelserna, EBH-stödet, potentiellt förorenade områden (CC0)", "2026-12-24"),
+            ("Riksintresse kulturmiljö", "Riksantikvarieämbetet och länsstyrelserna (CC0)", "2026-12-24"),
+            ("Strandskydd", "Länsstyrelsen i Västra Götalands län (CC0)", "2026-12-24"),
             ("Planerat i området", "Göteborgs Stad, översiktsplanen", "2026-11-25"),
             ("Livsmedelsbutiker och apotek", "Miljöförvaltningens register över livsmedelsverksamheter", "2026-11-25"),
             ("Karta", "Apple Maps", "Löpande"),
@@ -763,7 +780,11 @@ struct SourcesSection: View {
             ("Skolor", "Skolverkets skolenhetsregister, Partille och Göteborg nära gränsen", "2026-11-27"),
             ("Förskolor", "Partille kommun, förskolor, och Göteborgs Stad nära gränsen", "2026-11-27"),
             ("Geotekniska utredningar", "Partille kommun, geotekniska utredningar", "2026-11-27"),
+            ("Förorenad mark", "Länsstyrelserna, EBH-stödet, potentiellt förorenade områden (CC0)", "2026-12-24"),
+            ("Riksintresse kulturmiljö", "Riksantikvarieämbetet och länsstyrelserna (CC0)", "2026-12-24"),
+            ("Strandskydd", "Länsstyrelsen i Västra Götalands län (CC0)", "2026-12-24"),
             ("Planerat i området", "Partille kommun, samhällsbyggnadsprojekt", "2026-11-27"),
+            ("Planarbeten i Göteborg nära gränsen", "Göteborgs Stad, databasen för plan- och byggprojekt (planobygg)", "Varje dag"),
             ("Karta", "Apple Maps", "Löpande"),
         ]
         VStack(alignment: .leading, spacing: 14) {

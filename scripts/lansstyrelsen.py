@@ -19,7 +19,7 @@ import glob, os, sqlite3, sys, urllib.request, zipfile
 
 RAW = '/tmp/geo/lst/'
 DL = 'https://ext-dokument.lansstyrelsen.se/gemensamt/geodata/ShapeExport/'
-HAMTAD = '2026-12-05'
+HAMTAD = '2026-12-24'
 FILER = {
     'ebh': DL + 'ext_foms_val.EBH_VMS_VARIANTEN.zip',
     'ri_kultur': DL + 'RAA.RAA_RI_kulturmiljovard_MB3kap6.zip',

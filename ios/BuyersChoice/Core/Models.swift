@@ -26,6 +26,11 @@ struct Kommun: Identifiable, Hashable {
     /// EPSG-kod för koordinaterna: 3007 för Göteborg och Partille, 3006 för övriga.
     var crs: Int = 3007
     var lazy = false
+    /// Kommunens adresser ligger inom rutan [minst e, minst n, störst e, störst n] i kommunens koordinatsystem.
+    /// Visar vilken kommun en position ligger i innan adresserna har laddats.
+    var ruta: [Double] = []
+    /// Grannkommun till Göteborg: stadens planarbeten nära gränsen visas även här.
+    var grannPlanarbete = false
     /// Planerna kommer ur Lantmäteriets NGP, som främst har planer påbörjade från 2022.
     var ngp = false
     /// Texter och källor från k/kommuner.json ("kt").
@@ -33,6 +38,15 @@ struct Kommun: Identifiable, Hashable {
     var sources: [[String]] = []
 
     func has(_ f: Feature) -> Bool { har.contains(f) }
+
+    /// Göteborgs projektdatabas visas, antingen för stadens egna adresser eller för en grannkommun.
+    var visarPlanarbete: Bool { has(.planarbete) || grannPlanarbete }
+
+    /// Om en punkt i kommunens koordinatsystem ligger inom rutan, med marginal i meter.
+    func rymmer(e: Double, n: Double, marginal: Double) -> Bool {
+        guard ruta.count == 4 else { return false }
+        return e >= ruta[0] - marginal && n >= ruta[1] - marginal && e <= ruta[2] + marginal && n <= ruta[3] + marginal
+    }
 
     /// "stadens" för Göteborg, "kommunens" för övriga.
     var genitiv: String { has(.miljo) ? "stadens" : "kommunens" }
@@ -87,6 +101,7 @@ struct Kommun: Identifiable, Hashable {
         k.plansida = (d["plansida"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
         k.planarkiv = (d["planarkiv"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
         k.fixedBase = b
+        k.ruta = (d["ruta"] as? [Any] ?? []).compactMap { Parse.double($0) }
         k.crs = Parse.int(d["crs"]) ?? 3006
         k.lazy = true
         k.ngp = (Parse.int(d["ngp"]) ?? 1) != 0
@@ -103,8 +118,8 @@ struct Kommun: Identifiable, Hashable {
                har: [.vagar, .geoteknik, .projekt],
                karta: URL(string: "https://geodata.partille.se/portal/apps/experiencebuilder/experience/?id=474d7df7acca4470aa21f7092a467c70"),
                plansida: URL(string: "https://www.partille.se/bygga-bo--miljo/samhallsplanering/pagaende-detaljplanering/"),
-               saknas: "trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark",
-               kommunNamn: "Partille kommun"),
+               saknas: "trafikbuller, luftkvalitet, skyfall, översvämning och markradon",
+               kommunNamn: "Partille kommun", grannPlanarbete: true),
     ]
 }
 

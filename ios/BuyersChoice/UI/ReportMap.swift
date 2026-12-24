@@ -259,7 +259,7 @@ struct WorkBadge: View {
             .background(c, in: Circle())
             .overlay(Circle().stroke(.white, lineWidth: 1.6))
             .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
-            .accessibilityLabel(building ? "Bygge" : "Pågående planarbete")
+            .accessibilityLabel(building ? "Pågående bygge" : "Planarbete")
     }
 }
 
@@ -289,7 +289,10 @@ struct MapLegend: View {
             item("Grundskola", PoiDot(kind: .school))
             item("Förskola", PoiDot(kind: .preschool))
             if kommun.has(.shops) { item("Livsmedelsbutik", PoiDot(kind: .shop)) }
-            if kommun.has(.planarbete) { item("Pågående planarbete", WorkBadge(building: false).scaleEffect(0.7).frame(width: 16, height: 16)) }
+            if kommun.visarPlanarbete {
+                item(kommun.has(.planarbete) ? "Planarbete" : "Planarbete i Göteborg", WorkBadge(building: false).scaleEffect(0.7).frame(width: 16, height: 16))
+                item("Pågående bygge", WorkBadge(building: true).scaleEffect(0.7).frame(width: 16, height: 16))
+            }
             item(kommun.has(.op) ? "Planerat enligt översiktsplanen" : kommun.lazy ? "Planer och projekt" : "Samhällsbyggnadsprojekt",
                  RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.future, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 12, height: 12))
         }

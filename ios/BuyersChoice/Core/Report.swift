@@ -167,7 +167,11 @@ struct PlanWorkItem: Identifiable {
     /// Steg 0–5 för stapeln, eller nil om skedet inte ingår i stegen.
     var stepIndex: Int? { PlanWorkItem.steps.firstIndex(of: work.fas == "overklagad" ? "antagande" : work.fas) }
 
-    var isBuilding: Bool { work.fas == "bygge" || work.fas == "lagakraft" }
+    /// Bygget har börjat enligt stadens projektdatabas.
+    var isBuilding: Bool { work.fas == "bygge" }
+
+    /// Planen eller programmet är beslutat. Det säger inget om när, eller om, något byggs.
+    var isDecided: Bool { work.fas == "lagakraft" }
 
     static func near(_ a: Address, data: PlanWorkData?) -> [PlanWorkItem] {
         guard let data else { return [] }
@@ -282,7 +286,7 @@ struct Question: Identifiable {
         if let g = r?.farligtGods, g <= 150 {
             Q.append(.init(id: "fg", text: "Vad transporteras på den närliggande leden för farligt gods?", detail: "Avstånd: \(Txt.dist(g))."))
         }
-        for (i, x) in work.filter({ $0.m <= 1000 && !$0.isBuilding }).prefix(2).enumerated() {
+        for (i, x) in work.filter({ $0.m <= 1000 && !$0.isBuilding && !$0.isDecided }).prefix(2).enumerated() {
             let sy = x.synpunkter()
             let fas = (PlanWorkItem.short[x.work.fas] ?? "okänt skede").lowercased()
             Q.append(.init(id: "pa\(i)", text: "Vet säljaren något om planarbetet \(x.shortName)?",
@@ -291,6 +295,10 @@ struct Question: Identifiable {
         if let x = work.first(where: { $0.m <= 500 && $0.isBuilding }) {
             Q.append(.init(id: "pab", text: "När väntas bygget av \(x.shortName) vara klart, och hur påverkar det trafik och utsikt?",
                            detail: "\(PlanWorkItem.short[x.work.fas] ?? ""), \(Txt.dist(x.m)) bort."))
+        }
+        if let x = work.first(where: { $0.m <= 500 && $0.isDecided && $0.work.slag == "Detaljplan" }) {
+            Q.append(.init(id: "palk", text: "Vet säljaren om och när bygget enligt planen \(x.shortName) ska börja?",
+                           detail: "Detaljplanen har fått laga kraft, \(Txt.dist(x.m)) bort. Projektdatabasen anger inget pågående bygge för den."))
         }
         for (i, x) in future.filter({ $0.m <= 1000 }).prefix(2).enumerated() {
             let f = x.feature

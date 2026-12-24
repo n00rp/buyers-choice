@@ -14,6 +14,7 @@ import collections, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import kommun_ngp as ngp
+import lager_alla
 
 RAW = '/tmp/geo/helsingborg/'
 OUT = ngp.PORTAL + 'k/helsingborg/'
@@ -118,7 +119,7 @@ def bygg():
     ngp.registrera({'id': 'helsingborg', 'namn': 'Helsingborg', 'kommun': 'Helsingborgs stad', 'kod': KOD,
                     'org': 'Helsingborgs stad', 'ngp': 0, 'har': {}, 'hamtad': '2026-11-28',
                     'karta': 'https://helsingborg.se/',
-                    'saknas': 'trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark',
+                    'saknas': 'trafikbuller, luftkvalitet, skyfall, översvämning och markradon',
                     'kt': {
                         'b-map-src': 'Adresspunkter ur Helsingborgs stads adressregister. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.',
                         'b-plan-src': 'Källa: Helsingborgs stad, gällande detaljplaneområden (öppna data, CC BY 4.0). Staden publicerar planernas gränser och beteckning, inte plantyp, namn eller plankarta. Fråga staden om plankartan. Adresspunkten har jämförts med planernas gränser.',
@@ -128,9 +129,12 @@ def bygg():
                         'b-kallor': [['Adresser och fastigheter', 'Helsingborgs stad, öppna data (CC BY 4.0)'],
                                      ['Gällande detaljplaner', 'Helsingborgs stad, gällande detaljplaneområden (CC BY 4.0)'],
                                      ['Förskolor', 'Helsingborgs stad, förskolor (CC BY 4.0)'],
+                                     ['Förorenad mark', 'Länsstyrelserna, EBH-stödet, potentiellt förorenade områden (CC0)'],
+                                     ['Riksintresse kulturmiljö', 'Riksantikvarieämbetet och länsstyrelserna (CC0)'],
                                      ['Skolor', 'Skolverkets skolenhetsregister, aktiva skolenheter'],
                                      ['Fastighetsavgift', 'Skatteverket, belopp och procent för inkomståret 2026']]}})
     ngp.sokindex()
+    lager_alla.lagg_till('helsingborg')
 
 
 if __name__ == '__main__':

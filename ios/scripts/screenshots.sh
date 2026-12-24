@@ -45,3 +45,5 @@ shot 15-boras-miljo 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection miljo
 shot 16-boras-omradet 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection omradet
 shot 17-boras-service 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection service
 shot 18-boras-karta 18 -uiOpen "Borås:Brodalsgatan 17E" -uiMap shape
+shot 19-partille-omradet 12 -uiOpen "Partille:Hagevägen 3" -uiSection omradet
+shot 20-gavle-miljo 16 -uiOpen "Gävle:Drottninggatan 2" -uiSection miljo

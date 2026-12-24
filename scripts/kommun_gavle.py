@@ -13,6 +13,7 @@ import collections, json, os, re, sys, urllib.request, zipfile
 
 sys.path.insert(0, os.path.dirname(__file__))
 import kommun_ngp as ngp
+import lager_alla
 
 RAW = '/tmp/geo/gavle/'
 OUT = ngp.PORTAL + 'k/gavle/'
@@ -137,7 +138,7 @@ def bygg():
     ngp.registrera({'id': 'gavle', 'namn': 'Gävle', 'kommun': 'Gävle kommun', 'kod': KOD, 'org': 'Gävle kommun',
                     'ngp': 0, 'har': {'geoteknik': 1}, 'hamtad': '2026-11-28',
                     'karta': 'https://gis.gavle.se/pubs/smart/?karta=planarkiv',
-                    'saknas': 'trafikbuller, luftkvalitet, skyfall, översvämning, markradon och förorenad mark',
+                    'saknas': 'trafikbuller, luftkvalitet, skyfall, översvämning och markradon',
                     'kt': {
                         'b-map-src': 'Adresspunkter ur Gävle kommuns baskarta. Avstånd fågelvägen från adresspunkten. Håll muspekaren över en punkt för namnet.',
                         'b-plan-src': 'Källa: Gävle kommun, detaljplaner (öppna data, CC0), med länk till kommunens planarkiv där plankarta och bestämmelser finns. Adresspunkten har jämförts med planernas gränser. En fastighet kan sträcka sig över fler planer än den som adresspunkten ligger i.',
@@ -147,9 +148,12 @@ def bygg():
                         'b-kallor': [['Adresser och fastigheter', 'Gävle kommun, baskartan (CC0)'],
                                      ['Gällande detaljplaner', 'Gävle kommun, detaljplaner med länk till planarkivet (CC0)'],
                                      ['Geotekniska undersökningar', 'Gävle kommun (CC0)'],
+                                     ['Förorenad mark', 'Länsstyrelserna, EBH-stödet, potentiellt förorenade områden (CC0)'],
+                                     ['Riksintresse kulturmiljö', 'Riksantikvarieämbetet och länsstyrelserna (CC0)'],
                                      ['Skolor', 'Skolverkets skolenhetsregister, aktiva skolenheter'],
                                      ['Fastighetsavgift', 'Skatteverket, belopp och procent för inkomståret 2026']]}})
     ngp.sokindex()
+    lager_alla.lagg_till('gavle')
 
 
 if __name__ == '__main__':
