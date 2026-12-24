@@ -12,12 +12,25 @@ xcrun simctl status_bar "$SIM" override --time "9:41" --batteryState charged --b
 xcrun simctl install "$SIM" "$APP"
 xcrun simctl privacy "$SIM" grant location "$BUNDLE" || true
 
-shot() { # namn, väntetid, launch-argument …
+# Väntar tills appen har loggat att den laddat klart. Hur lång tid det tar beror på datorn i molnet.
+ready() { # logg, text
+  for _ in $(seq 90); do
+    grep -q "$2" "$1" 2>/dev/null && return 0
+    sleep 1
+  done
+  echo "Inte klar efter 90 s: $1"
+}
+
+shot() { # namn, väntetid efter laddningen, launch-argument …
   local name="$1" wait="$2"; shift 2
   xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
   local extra=()
   if [ -n "$DATA" ]; then extra=(-uiData "$DATA"); fi
   xcrun simctl launch --stdout="$OUT/$name.log" --stderr="$OUT/$name.log" "$SIM" "$BUNDLE" "$@" ${extra[@]+"${extra[@]}"} >/dev/null
+  case " $* " in
+    *" -uiOpen "*) ready "$OUT/$name.log" "Rapport: laddad" ;;
+    *) ready "$OUT/$name.log" "Data klar" ;;
+  esac
   sleep "$wait"
   # Har appen kraschat sparas kraschrapporten bredvid skärmbilden.
   for f in "$HOME"/Library/Logs/DiagnosticReports/BuyersChoice*.ips; do
