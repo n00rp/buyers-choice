@@ -52,12 +52,13 @@ final class SunTests: XCTestCase {
         }
     }
 
+    // Facit från PyEphem med solens mitt 0,833 grader under horisonten (ljusbrytning och solens radie).
     func testRiseAndSet() throws {
         let june = try XCTUnwrap(Sun.day(utc("2027-06-21T10:00:00Z"), lat: 57.7, lon: 11.97))
-        XCTAssertEqual(june.from.timeIntervalSince(utc("2027-06-21T02:08:03Z")), 0, accuracy: 90)
-        XCTAssertEqual(june.to.timeIntervalSince(utc("2027-06-21T20:19:43Z")), 0, accuracy: 90)
+        XCTAssertEqual(june.from.timeIntervalSince(utc("2027-06-21T02:11:08Z")), 0, accuracy: 90)
+        XCTAssertEqual(june.to.timeIntervalSince(utc("2027-06-21T20:16:38Z")), 0, accuracy: 90)
         let dec = try XCTUnwrap(Sun.day(utc("2027-12-21T10:00:00Z"), lat: 57.7, lon: 11.97))
-        XCTAssertEqual(Sun.time(dec.to), "15.28")
+        XCTAssertEqual(Sun.time(dec.to), "15.26")
     }
 
     func testFacade() {
