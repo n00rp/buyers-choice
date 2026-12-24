@@ -41,6 +41,7 @@ En portal som samlar det en bostadsköpare behöver veta om platsen inför visni
 - **Jämför adresser** (`#jamfor-<nr>-<nr>`): två eller tre adresser sida vid sida, byggt på samma förberäknade data som grundrapporten. Inga markeringar av bästa värde, bara ett reglage som döljer lika rader.
 - `arkiv/vildkaprifolen-5.html` är den första prototypen för en enda adress.
 - **iOS-app (2026-11-27):** nativ SwiftUI under `ios/` (iOS 17+), läser samma JSON från GitHub Pages. Martin har ingen Mac, så allt byggs i `.github/workflows/ios.yml` på macOS: tester, skärmbilder (läggs i grenen `ios-skarmbilder`, med apploggar och kraschrapporter) och TestFlight för hand. Se `ios/README.md`. Undvik `async let` med `try?` i vyernas laddning, det kraschade i Swift-körtiden.
+- **Föreningens ekonomi i appen (2026-12-24):** användaren läser in årsredovisningen som PDF, foto eller bild, eller fyller i själv. `BrfReader.swift` läser text med PDFKit och Vision i telefonen, `BrfParser.swift` hittar nyckeltalen (BFNAR 2023:1) i flerårsöversikten och `BrfReport.swift` har modellen och beräkningarna. Det som är osäkert lämnas tomt. Användaren kontrollerar alltid siffrorna mot originalet innan de sparas, och varningen om fel följer med i resultatet (Martins krav). Filen sparas inte. Tester använder bara påhittade siffror (`BrfExample.swift`), lägg aldrig in en riktig årsredovisning i repot.
 
 ### Köra lokalt
 

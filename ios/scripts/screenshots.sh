@@ -47,3 +47,7 @@ shot 17-boras-service 14 -uiOpen "Borås:Brodalsgatan 17E" -uiSection service
 shot 18-boras-karta 18 -uiOpen "Borås:Brodalsgatan 17E" -uiMap shape
 shot 19-partille-omradet 12 -uiOpen "Partille:Hagevägen 3" -uiSection omradet
 shot 20-gavle-miljo 16 -uiOpen "Gävle:Drottninggatan 2" -uiSection miljo
+shot 21-forening-tom 10 -uiOpen "Linnégatan 20" -uiSection forening
+shot 22-forening-granska 14 -uiOpen "Linnégatan 20" -uiSection forening -uiBrf granska
+shot 23-forening-resultat 10 -uiOpen "Linnégatan 20" -uiSection forening -uiForm bostadsratt -uiBrf visa
+shot 24-forening-lagenhet 10 -uiOpen "Linnégatan 20" -uiSection foreningLagenhet -uiForm bostadsratt -uiBrf visa

@@ -694,7 +694,7 @@ struct QuestionsSection: View {
         let K = store.kommun(a)
         let form = user.form(a.key)
         let qs = Question.build(address: a, store: store, plans: plans, meta: model.meta, row: model.row,
-                                future: model.futureItems(K), work: model.workItems(), form: form)
+                                future: model.futureItems(K), work: model.workItems(), form: form, brf: user.brf(a.key))
         let done = qs.filter { user.isChecked(a.key, $0.id) }.count
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Frågor till visningen", lead: "En checklista att ta med, utifrån planerna, miljön och området. Bocka av när du har fått svar. Det sparas bara i telefonen.")

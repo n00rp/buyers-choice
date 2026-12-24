@@ -54,6 +54,14 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: se.buyerschoice.app
             CFBundleURLSchemes: [buyerschoice]
+        # Årsredovisningar kan delas till appen som PDF.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+        LSSupportsOpeningDocumentsInPlace: false
+        NSCameraUsageDescription: Kameran används bara för att fota sidor i en årsredovisning. Bilderna läses av i telefonen och skickas inte vidare.
         NSLocationWhenInUseUsageDescription: Din position används bara för att hitta adressen närmast dig. Den sparas inte och skickas inte vidare.
   BuyersChoiceTests:
     type: bundle.unit-test
