@@ -1,11 +1,15 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct BuyersChoiceApp: App {
     @State private var store = DataStore()
     @State private var user = UserStore()
+    @Environment(\.scenePhase) private var phase
 
     init() {
+        // Måste vara satt innan appen har startat, annars tappas trycket på notisen som öppnade den.
+        UNUserNotificationCenter.current().delegate = NotificationHandler.shared
         let nav = UINavigationBarAppearance()
         nav.configureWithTransparentBackground()
         nav.backgroundColor = UIColor(Theme.bg)
@@ -30,12 +34,21 @@ struct BuyersChoiceApp: App {
                 .preferredColorScheme(.light)
                 .tint(Theme.accent)
                 .task { await store.load() }
+                .onChange(of: phase) { _, p in
+                    if p == .active { Task { await PlanWatch.check() } }
+                    if p == .background { PlanWatch.schedule() }
+                }
+        }
+        .backgroundTask(.appRefresh(PlanWatch.taskID)) {
+            PlanWatch.schedule()
+            await PlanWatch.check()
         }
     }
 }
 
 struct RootView: View {
     @Environment(DataStore.self) private var store
+    @Environment(UserStore.self) private var user
     @State private var tab = Tab.search
     @State private var searchPath = NavigationPath()
     @State private var savedPath = NavigationPath()
@@ -48,6 +61,7 @@ struct RootView: View {
             NavigationStack(path: $searchPath) {
                 SearchView { searchPath.append(AddressRoute(id: $0.id)) }
                     .navigationDestination(for: AddressRoute.self) { ReportView(addressID: $0.id) }
+                    .navigationDestination(for: CompareRoute.self) { CompareView(ids: $0.ids) }
             }
             .tabItem { Label("Sök", systemImage: "magnifyingglass") }
             .tag(Tab.search)
@@ -55,6 +69,7 @@ struct RootView: View {
             NavigationStack(path: $savedPath) {
                 SavedView()
                     .navigationDestination(for: AddressRoute.self) { ReportView(addressID: $0.id) }
+                    .navigationDestination(for: CompareRoute.self) { CompareView(ids: $0.ids) }
             }
             .tabItem { Label("Sparade", systemImage: "bookmark") }
             .tag(Tab.saved)
@@ -67,12 +82,34 @@ struct RootView: View {
         }
         .onChange(of: store.isReady) { _, ready in
             // Används av skärmbildsskriptet i molnbygget: -uiOpen "Linnégatan 20" -uiSection miljo
-            guard ready, let key = UserDefaults.standard.string(forKey: "uiOpen") else { return }
+            guard ready else { return }
+            #if DEBUG
+            // -uiCompare "Linnégatan 20|Partille:Hagevägen 3"
+            if let list = UserDefaults.standard.string(forKey: "uiCompare") {
+                let ids = list.split(separator: "|").compactMap { store.address(key: String($0))?.id }
+                searchPath.append(CompareRoute(ids: ids))
+                return
+            }
+            if UserDefaults.standard.string(forKey: "uiTab") == "saved" { tab = .saved }
+            #endif
+            guard let key = UserDefaults.standard.string(forKey: "uiOpen") else { return }
             Task {
                 guard let a = await store.addressLoading(key: key) else { Log.write("uiOpen: hittade inte \(key)"); return }
                 Log.write("uiOpen: öppnar \(a.label) (\(a.id))")
                 searchPath.append(AddressRoute(id: a.id))
             }
+        }
+        .onChange(of: "\(store.isReady)|\(store.generation)|\(user.saved)", initial: true) {
+            guard store.isReady else { return }
+            // En adress i en kommun som inte är laddad än finns inte i Göteborg eller Partille.
+            PlanWatch.watched = user.watched(store)
+        }
+        .onChange(of: "\(store.isReady)|\(AppRouter.shared.openKey ?? "")", initial: true) {
+            guard store.isReady, let key = AppRouter.shared.openKey else { return }
+            AppRouter.shared.openKey = nil
+            guard let a = store.address(key: key) else { return }
+            tab = .search
+            searchPath.append(AddressRoute(id: a.id))
         }
         .sheet(item: $incoming) { job in
             BrfIncomingView(job: job) { id in

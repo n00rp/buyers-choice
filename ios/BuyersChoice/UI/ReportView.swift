@@ -54,16 +54,19 @@ final class ReportModel {
 }
 
 enum ReportSection: String, CaseIterable, Identifiable {
-    case oversikt, fastighet, forening, miljo, omradet, service, fragor, kallor
+    case oversikt, fastighet, forening, kostnad, miljo, omradet, service, restid, sol, fragor, kallor
     var id: String { rawValue }
     var title: String {
         switch self {
         case .oversikt: return "Översikt"
         case .fastighet: return "Fastighet och plan"
         case .forening: return "Föreningens ekonomi"
+        case .kostnad: return "Boendekostnad"
         case .miljo: return "Miljö och risk"
         case .omradet: return "Planer i området"
         case .service: return "Närservice"
+        case .restid: return "Restider"
+        case .sol: return "Solläge"
         case .fragor: return "Frågor till visningen"
         case .kallor: return "Källor"
         }
@@ -131,7 +134,7 @@ struct ReportView: View {
 
                     header(model, K)
                     StreetView(coordinate: a.coordinate, label: a.label)
-                    sectionBar(proxy, showsBrf(a) ? ReportSection.allCases : ReportSection.allCases.filter { $0 != .forening })
+                    sectionBar(proxy, sections(a))
 
                     AdCard(address: a)
 
@@ -143,12 +146,20 @@ struct ReportView: View {
                         BrfSection(address: a)
                             .id(ReportSection.forening)
                     }
+                    if user.form(a.key) != .hyresratt {
+                        CostSection(address: a)
+                            .id(ReportSection.kostnad)
+                    }
                     EnvironmentSection(model: model)
                         .id(ReportSection.miljo)
                     AreaSection(model: model)
                         .id(ReportSection.omradet)
                     ServiceSection(address: a)
                         .id(ReportSection.service)
+                    TravelSection(address: a)
+                        .id(ReportSection.restid)
+                    SunSection(address: a)
+                        .id(ReportSection.sol)
                     QuestionsSection(model: model, plans: plans)
                         .id(ReportSection.fragor)
                     SourcesSection(kommun: K)
@@ -212,9 +223,21 @@ struct ReportView: View {
                 .accessibilityHint("Förklarar vad en grundrapport är")
                 if let f = model.row?.fastighet { Tag(text: f, fill: Theme.accentSoft, fg: Theme.accent) }
             }
+            NavigationLink(value: CompareRoute(ids: [a.id])) { Label("Jämför med en annan adress", systemImage: "square.split.2x1") }
+                .buttonStyle(PillButtonStyle())
             if reportInfo {
                 Notice(text: "Grundrapporten finns för alla adresser och bygger på öppna data om platsen: gällande planer, miljö, planer i området och närservice. Det som saknas är en tolkning av detaljplanens bestämmelser för just din fastighet, till exempel byggrätt, högsta höjd och prickmark. Bestämmelserna står i plankartan som PDF och tolkas i dag för hand, så det finns bara för exempeladressen i portalen. Tills vidare når du plankartan under Fastighet och detaljplan.")
                     .transition(.opacity)
+            }
+        }
+    }
+
+    private func sections(_ a: Address) -> [ReportSection] {
+        ReportSection.allCases.filter { s in
+            switch s {
+            case .forening: return showsBrf(a)
+            case .kostnad: return user.form(a.key) != .hyresratt
+            default: return true
             }
         }
     }

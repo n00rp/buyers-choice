@@ -688,11 +688,13 @@ struct QuestionsSection: View {
     let plans: [PlanInfo]
     @Environment(DataStore.self) private var store
     @Environment(UserStore.self) private var user
+    @State private var viewing = false
 
     var body: some View {
         let a = model.address
         let K = store.kommun(a)
         let form = user.form(a.key)
+        let notes = user.viewing(a.key).notes.count
         let qs = Question.build(address: a, store: store, plans: plans, meta: model.meta, row: model.row,
                                 future: model.futureItems(K), work: model.workItems(), form: form, brf: user.brf(a.key))
         let done = qs.filter { user.isChecked(a.key, $0.id) }.count
@@ -721,6 +723,11 @@ struct QuestionsSection: View {
                         .font(BCFont.small).foregroundStyle(Theme.faint)
                 }
             }
+            Button { viewing = true } label: {
+                Label(notes == 0 ? "Starta visningsläge" : "Öppna visningsläge, \(notes) \(notes == 1 ? "anteckning" : "anteckningar")", systemImage: "list.clipboard")
+            }
+            .buttonStyle(PillButtonStyle(primary: true))
+            Text("Skriv svar, anteckna och fota på plats.").font(BCFont.small).foregroundStyle(Theme.muted)
             Card {
                 HStack {
                     Text("\(done) av \(qs.count)").font(BCFont.semibold(15)).monospacedDigit()
@@ -746,6 +753,10 @@ struct QuestionsSection: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $viewing) { ViewingView(address: a, questions: qs) }
+        #if DEBUG
+        .task(id: model.loading) { if !model.loading, UserDefaults.standard.string(forKey: "uiVisning") != nil { viewing = true } }
+        #endif
     }
 }
 

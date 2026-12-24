@@ -114,6 +114,7 @@ struct SavedView: View {
                     Text("Sparade adresser").font(BCFont.display(32, .largeTitle)).foregroundStyle(Theme.text)
                     Text("Tryck på bokmärket i en rapport för att spara adressen här. Sparade adresser ligger bara i telefonen.")
                         .font(BCFont.body(16)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    WatchCard().padding(.top, 12)
                     Spacer()
                 }
                 .padding(20)
@@ -121,6 +122,13 @@ struct SavedView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 List {
+                    Section {
+                        NavigationLink(value: CompareRoute(ids: Array(user.saved.compactMap { store.address(key: $0)?.id }.prefix(Compare.max)))) {
+                            Label("Jämför adresser", systemImage: "square.split.2x1").font(BCFont.medium(16)).foregroundStyle(Theme.accent)
+                        }
+                        .listRowBackground(Theme.card)
+                    }
+                    Section { WatchCard().padding(.vertical, 4).listRowBackground(Theme.card) }
                     Section {
                         ForEach(user.saved, id: \.self) { key in
                             if let a = store.address(key: key) {
@@ -171,7 +179,7 @@ struct AboutView: View {
                     Hairline()
                     FactRow(title: "Annonser", text: "Appen läser inte av annonser och visar inga annonsbilder. En kopplad annons öppnas hos Hemnet eller Booli.")
                     Hairline()
-                    FactRow(title: "Din integritet", text: "Sparade adresser, kopplade annonser, checklistor och uppgifter ur årsredovisningar ligger bara i telefonen. Årsredovisningar läses av i telefonen och skickas inte vidare. Din position används bara när du ber om adressen där du är, och den sparas inte.")
+                    FactRow(title: "Din integritet", text: "Sparade adresser, kopplade annonser, checklistor, foton och anteckningar från visningar, kalkyler och uppgifter ur årsredovisningar ligger bara i telefonen. Årsredovisningar läses av i telefonen och skickas inte vidare. Din position används bara när du ber om adressen där du är, och den sparas inte. Restider hämtas från Apple Maps, som då får adressen och platsen du har lagt in.")
                 }
                 Card {
                     FactRow(title: "Kommuner", text: "\(store.kommunList). Fler kommuner läggs till när de har öppna data.")

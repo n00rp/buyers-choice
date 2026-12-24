@@ -51,3 +51,10 @@ shot 21-forening-tom 10 -uiOpen "Linnégatan 20" -uiSection forening
 shot 22-forening-granska 14 -uiOpen "Linnégatan 20" -uiSection forening -uiBrf granska
 shot 23-forening-resultat 10 -uiOpen "Linnégatan 20" -uiSection forening -uiForm bostadsratt -uiBrf visa
 shot 24-forening-lagenhet 10 -uiOpen "Linnégatan 20" -uiSection foreningLagenhet -uiForm bostadsratt -uiBrf visa
+shot 25-kostnad 10 -uiOpen "Linnégatan 20" -uiSection kostnad -uiForm bostadsratt -uiBrf visa -uiKostnad 1
+shot 26-kostnad-villa 10 -uiOpen "Skogshyddegatan 33" -uiSection kostnad -uiForm villa -uiKostnad 1
+shot 27-restid 14 -uiOpen "Linnégatan 20" -uiSection restid -uiRestid 1
+shot 28-sol 14 -uiOpen "Linnégatan 20" -uiSection sol -uiSol 225
+shot 29-visning 10 -uiOpen "Linnégatan 20" -uiSection fragor -uiForm bostadsratt -uiVisning 1
+shot 30-jamfor 14 -uiCompare "Linnégatan 20|Eriksbergstorget 1|Partille:Hagevägen 3"
+shot 31-sparade 8 -uiTab saved -bc-saved '("Linnégatan 20", "Eriksbergstorget 1")'
