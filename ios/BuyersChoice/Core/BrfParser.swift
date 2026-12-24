@@ -194,8 +194,8 @@ enum BrfParser {
     static func group(_ words: [BrfWord], h: Double) -> [(text: String, maxX: Double)] {
         var out: [(text: String, maxX: Double)] = []
         for w in words {
-            if let p = out.last, w.x - p.maxX < 0.55 * h, isDash(p.text) || (matches(w.text, #"^\d{3}%?$"#) && matches(p.text, canGrow)) {
-                out[out.count - 1] = (p.text + (isDash(p.text) ? "" : " ") + w.text, w.maxX)
+            if let p = out.last, w.x - p.maxX < 0.55 * h, isDash(p.text) || (matches(p.text, #"\d,$"#) && matches(w.text, #"^\d{1,2}%?$"#)) || (matches(w.text, #"^\d{3}%?$"#) && matches(p.text, canGrow)) {
+                out[out.count - 1] = (p.text + (isDash(p.text) || p.text.hasSuffix(",") ? "" : " ") + w.text, w.maxX)
             } else {
                 out.append((w.text, w.maxX))
             }

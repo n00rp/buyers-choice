@@ -86,6 +86,11 @@ final class BrfTests: XCTestCase {
         XCTAssertEqual(BrfParser.parse([BrfPage(number: 1, words: l, text: "")])[.spar], [nil, 150, 160])
     }
 
+    /// Textigenkänningen kan sätta ett mellanrum efter decimalkommat.
+    func testSplitDecimal() {
+        XCTAssertEqual(BrfParser.group([BrfWord(text: "7,", x: 0, y: 0, w: 8, h: 10), BrfWord(text: "7", x: 10, y: 0, w: 5, h: 10)], h: 10).map(\.text), ["7,7"])
+    }
+
     /// "Årsavgifter" i resultaträkningen är inte avgiften per kvm.
     func testIncomeStatementIsIgnored() {
         XCTAssertTrue(parse([("Not 2", ["2025", "2024"]), ("Årsavgifter", ["1 115", "1 020"])], xs: [330, 400]).isEmpty)
@@ -165,6 +170,9 @@ final class BrfTests: XCTestCase {
     /// Hela vägen genom textigenkänningen med en bild.
     func testReadImage() async throws {
         let r = try await BrfReader.read(.images([BrfExample.image])) { _, _ in }
+        // Vad textigenkänningen läste, så att ett fel går att förstå ur byggloggen.
+        let cg = try XCTUnwrap(UIImage(data: BrfExample.image)?.cgImage)
+        for row in BrfParser.rows(try BrfReader.recognize(cg)) { print("OCR:", row.words.map(\.text).joined(separator: " | ")) }
         check(r, page: 1)
     }
 

@@ -109,16 +109,21 @@ enum BrfReader {
         let have = (try? req.supportedRecognitionLanguages()) ?? []
         if let sv = have.first(where: { $0.hasPrefix("sv") }) {
             req.recognitionLanguages = [sv]
-            req.usesLanguageCorrection = true
         } else {
             req.recognitionLanguages = ["de-DE", "en-US"].filter { have.contains($0) }
-            req.usesLanguageCorrection = false
         }
+        // Språkrättningen är gjord för löpande text och kan ändra siffror.
+        req.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: cg).perform([req])
         let W = Double(cg.width), H = Double(cg.height)
         var out: [BrfWord] = []
         for o in req.results ?? [] {
-            guard let c = o.topCandidates(1).first else { continue }
+            let all = o.topCandidates(5)
+            guard let top = all.first else { continue }
+            // En kort ruta med en siffra i är nästan alltid ett tal i tabellen. Går den bästa gissningen inte
+            // att läsa som tal används den bästa som gör det.
+            let short = top.string.count <= 8 && all.contains { $0.string.contains(where: \.isNumber) }
+            let c = short && BrfReport.parse(top.string) == nil ? all.first { BrfReport.parse($0.string) != nil } ?? top : top
             let line = o.boundingBox
             let s = c.string
             for part in s.split(whereSeparator: \.isWhitespace) {
