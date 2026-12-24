@@ -103,8 +103,60 @@ enum BrfReader {
     }
 
     static func recognize(_ cg: CGImage) throws -> [BrfWord] {
+        let words = try recognize(cg, .accurate)
+        return words + (try missingCells(cg, words))
+    }
+
+    /// Textigenkänningen missar ibland korta tal som står för sig själva, till exempel "7,7".
+    /// Tomma rutor i tabellen förstoras därför och läses en gång till.
+    private static func missingCells(_ cg: CGImage, _ words: [BrfWord]) throws -> [BrfWord] {
+        let rows = BrfParser.rows(words)
+        guard let i = rows.firstIndex(where: { BrfParser.header($0) != nil }), let head = BrfParser.header(rows[i]) else { return [] }
+        let cols = head.map(\.word).sorted { $0.maxX < $1.maxX }
+        let gap = zip(cols, cols.dropFirst()).map { $1.maxX - $0.maxX }.min() ?? 0
+        guard gap > 0 else { return [] }
+        var out: [BrfWord] = []
+        for r in rows[(i + 1)...] {
+            if BrfParser.header(r) != nil { break }
+            let (label, nums) = BrfParser.splitRow(r)
+            guard !label.isEmpty, !nums.isEmpty else { continue }
+            let labelEnd = r.words.filter { w in !nums.contains(w) }.map(\.maxX).max() ?? 0
+            for c in cols {
+                let left = max(c.maxX - 0.75 * gap, labelEnd + 2), right = min(c.maxX + 0.2 * gap, Double(cg.width))
+                if right - left < r.h || nums.contains(where: { $0.x < right && $0.maxX > left }) { continue }
+                // Högst 30 rutor, så att en stor tabell inte tar för lång tid.
+                if out.count >= 30 { return out }
+                try Task.checkCancellation()
+                let box = CGRect(x: left, y: r.midY - 0.8 * r.h, width: right - left, height: 1.6 * r.h)
+                guard let cell = enlarged(cg, box) else { continue }
+                for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
+                    let t = try recognize(cell, level).map(\.text).joined(separator: " ")
+                    guard BrfReport.parse(t) != nil else { continue }
+                    out.append(BrfWord(text: t.replacingOccurrences(of: " ", with: ""), x: c.maxX - r.h, y: r.midY - r.h / 2, w: r.h, h: r.h))
+                    break
+                }
+            }
+        }
+        return out
+    }
+
+    /// En del av bilden i tre gångers storlek, med vit kant runt om.
+    private static func enlarged(_ cg: CGImage, _ box: CGRect) -> CGImage? {
+        guard let part = cg.cropping(to: box) else { return nil }
+        let w = CGFloat(part.width) * 3, h = CGFloat(part.height) * 3, edge = h / 2
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        let size = CGSize(width: w + 2 * edge, height: h + 2 * edge)
+        return UIGraphicsImageRenderer(size: size, format: f).image { c in
+            UIColor.white.setFill()
+            c.fill(CGRect(origin: .zero, size: size))
+            UIImage(cgImage: part).draw(in: CGRect(x: edge, y: edge, width: w, height: h))
+        }.cgImage
+    }
+
+    private static func recognize(_ cg: CGImage, _ level: VNRequestTextRecognitionLevel) throws -> [BrfWord] {
         let req = VNRecognizeTextRequest()
-        req.recognitionLevel = .accurate
+        req.recognitionLevel = level
         // Svenska finns bara i nyare iOS. Utan svenska läses å, ä och ö ändå tillräckligt bra, eftersom tolkningen bortser från prickarna.
         let have = (try? req.supportedRecognitionLanguages()) ?? []
         if let sv = have.first(where: { $0.hasPrefix("sv") }) {
