@@ -149,7 +149,8 @@ struct BrfReport: Codable, Equatable {
         let a = (abs(v) * 100).rounded() / 100
         let whole = Int(a)
         let cents = Int(((a - Double(whole)) * 100).rounded())
-        var s = Txt.num(whole)
+        // Hårt mellanslag, så att talet inte bryts mellan två rader.
+        var s = Txt.num(whole).replacingOccurrences(of: " ", with: "\u{a0}")
         if cents > 0 { s += "," + (cents % 10 == 0 ? String(cents / 10) : cents < 10 ? "0\(cents)" : String(cents)) }
         return (v < 0 && a > 0 ? "−" : "") + s
     }

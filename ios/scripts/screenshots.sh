@@ -12,12 +12,25 @@ xcrun simctl status_bar "$SIM" override --time "9:41" --batteryState charged --b
 xcrun simctl install "$SIM" "$APP"
 xcrun simctl privacy "$SIM" grant location "$BUNDLE" || true
 
-shot() { # namn, väntetid, launch-argument …
+# Väntar tills appen har loggat att den laddat klart. Hur lång tid det tar beror på datorn i molnet.
+ready() { # logg, text
+  for _ in $(seq 90); do
+    grep -q "$2" "$1" 2>/dev/null && return 0
+    sleep 1
+  done
+  echo "Inte klar efter 90 s: $1"
+}
+
+shot() { # namn, väntetid efter laddningen, launch-argument …
   local name="$1" wait="$2"; shift 2
   xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
   local extra=()
   if [ -n "$DATA" ]; then extra=(-uiData "$DATA"); fi
   xcrun simctl launch --stdout="$OUT/$name.log" --stderr="$OUT/$name.log" "$SIM" "$BUNDLE" "$@" ${extra[@]+"${extra[@]}"} >/dev/null
+  case " $* " in
+    *" -uiOpen "*) ready "$OUT/$name.log" "Rapport: laddad" ;;
+    *) ready "$OUT/$name.log" "Data klar" ;;
+  esac
   sleep "$wait"
   # Har appen kraschat sparas kraschrapporten bredvid skärmbilden.
   for f in "$HOME"/Library/Logs/DiagnosticReports/BuyersChoice*.ips; do
@@ -51,3 +64,10 @@ shot 21-forening-tom 10 -uiOpen "Linnégatan 20" -uiSection forening
 shot 22-forening-granska 14 -uiOpen "Linnégatan 20" -uiSection forening -uiBrf granska
 shot 23-forening-resultat 10 -uiOpen "Linnégatan 20" -uiSection forening -uiForm bostadsratt -uiBrf visa
 shot 24-forening-lagenhet 10 -uiOpen "Linnégatan 20" -uiSection foreningLagenhet -uiForm bostadsratt -uiBrf visa
+shot 25-kostnad 10 -uiOpen "Linnégatan 20" -uiSection kostnad -uiForm bostadsratt -uiBrf visa -uiKostnad 1
+shot 26-kostnad-villa 10 -uiOpen "Skogshyddegatan 33" -uiSection kostnad -uiForm villa -uiKostnad 1
+shot 27-restid 14 -uiOpen "Linnégatan 20" -uiSection restid -uiRestid 1
+shot 28-sol 14 -uiOpen "Linnégatan 20" -uiSection sol -uiSol 225
+shot 29-visning 10 -uiOpen "Linnégatan 20" -uiSection fragor -uiForm bostadsratt -uiVisning 1
+shot 30-jamfor 14 -uiCompare "Linnégatan 20|Eriksbergstorget 1|Partille:Hagevägen 3"
+shot 31-sparade 8 -uiTab saved -bc-saved '("Linnégatan 20", "Eriksbergstorget 1")'

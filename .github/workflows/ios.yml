@@ -27,10 +27,11 @@ concurrency:
 jobs:
   build:
     name: Bygg och testa
-    runs-on: macos-15
+    # Intel-Mac, eftersom kön till GitHubs arm64-datorer ofta är så lång att jobbet avbryts.
+    runs-on: macos-15-intel
     permissions:
       contents: write
-    timeout-minutes: 40
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: ios

@@ -14,6 +14,10 @@ final class UserStore {
     private var checked: Set<String> = []
     private var forms: [String: String] = [:]
     private var brfs: [String: BrfReport] = [:]
+    private var costs: [String: HousingCost] = [:]
+    private var viewings: [String: Viewing] = [:]
+    private var facings: [String: Int] = [:]
+    private(set) var places: [TravelPlace] = []
 
     init() {
         saved = d.stringArray(forKey: "bc-saved") ?? []
@@ -22,6 +26,62 @@ final class UserStore {
         checked = Set(d.stringArray(forKey: "bc-q") ?? [])
         forms = d.dictionary(forKey: "bc-form") as? [String: String] ?? [:]
         brfs = d.data(forKey: "bc-brf").flatMap { try? JSONDecoder().decode([String: BrfReport].self, from: $0) } ?? [:]
+        costs = read("bc-kostnad") ?? [:]
+        viewings = read("bc-visning") ?? [:]
+        places = read("bc-platser") ?? []
+        facings = d.dictionary(forKey: "bc-sol") as? [String: Int] ?? [:]
+    }
+
+    private func read<T: Decodable>(_ key: String) -> T? {
+        d.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    private func write<T: Encodable>(_ v: T, _ key: String) { d.set(try? JSONEncoder().encode(v), forKey: key) }
+
+    // MARK: Boendekostnad
+
+    /// Månadsavgiften hämtas från föreningens ekonomi om den är ifylld där.
+    func cost(_ key: String) -> HousingCost {
+        #if DEBUG
+        if d.string(forKey: "uiKostnad") != nil, costs[key] == nil {
+            return HousingCost(pris: 3_500_000, insats: 700_000, ranta: 3, drift: 600, man: 4300, taxering: 2_400_000)
+        }
+        #endif
+        var c = costs[key] ?? HousingCost()
+        if c.man == nil { c.man = brf(key)?.man }
+        return c
+    }
+
+    func setCost(_ c: HousingCost, for key: String) {
+        costs[key] = c
+        write(costs, "bc-kostnad")
+    }
+
+    func costResult(_ key: String) -> HousingCost.Result? { cost(key).result(villa: form(key) == .villa) }
+
+    // MARK: Visningen
+
+    func viewing(_ key: String) -> Viewing { viewings[key] ?? Viewing() }
+
+    func setViewing(_ v: Viewing, for key: String) {
+        viewings[key] = v.isEmpty ? nil : v
+        write(viewings, "bc-visning")
+    }
+
+    // MARK: Restider
+
+    func setPlaces(_ p: [TravelPlace]) {
+        places = p
+        write(places, "bc-platser")
+    }
+
+    // MARK: Solläge
+
+    func facing(_ key: String) -> Facing? { facings[key].flatMap(Facing.init(rawValue:)) }
+
+    func setFacing(_ f: Facing?, for key: String) {
+        facings[key] = f?.rawValue
+        d.set(facings, forKey: "bc-sol")
     }
 
     // MARK: Sparade

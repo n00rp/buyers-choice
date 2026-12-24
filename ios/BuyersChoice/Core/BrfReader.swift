@@ -116,6 +116,7 @@ enum BrfReader {
         let gap = zip(cols, cols.dropFirst()).map { $1.maxX - $0.maxX }.min() ?? 0
         guard gap > 0 else { return [] }
         var out: [BrfWord] = []
+        var tries = 0
         for r in rows[(i + 1)...] {
             if BrfParser.header(r) != nil { break }
             let (label, nums) = BrfParser.splitRow(r)
@@ -125,7 +126,8 @@ enum BrfReader {
                 let left = max(c.maxX - 0.75 * gap, labelEnd + 2), right = min(c.maxX + 0.2 * gap, Double(cg.width))
                 if right - left < r.h || nums.contains(where: { $0.x < right && $0.maxX > left }) { continue }
                 // Högst 30 rutor, så att en stor tabell inte tar för lång tid.
-                if out.count >= 30 { return out }
+                tries += 1
+                if tries > 30 { return out }
                 try Task.checkCancellation()
                 let box = CGRect(x: left, y: r.midY - 0.8 * r.h, width: right - left, height: 1.6 * r.h)
                 guard let cell = enlarged(cg, box) else { continue }
