@@ -171,7 +171,7 @@ struct AboutView: View {
                     Hairline()
                     FactRow(title: "Annonser", text: "Appen läser inte av annonser och visar inga annonsbilder. En kopplad annons öppnas hos Hemnet eller Booli.")
                     Hairline()
-                    FactRow(title: "Din integritet", text: "Sparade adresser, kopplade annonser och checklistor ligger bara i telefonen. Din position används bara när du ber om adressen där du är, och den sparas inte.")
+                    FactRow(title: "Din integritet", text: "Sparade adresser, kopplade annonser, checklistor och uppgifter ur årsredovisningar ligger bara i telefonen. Årsredovisningar läses av i telefonen och skickas inte vidare. Din position används bara när du ber om adressen där du är, och den sparas inte.")
                 }
                 Card {
                     FactRow(title: "Kommuner", text: "\(store.kommunList). Fler kommuner läggs till när de har öppna data.")

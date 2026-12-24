@@ -39,6 +39,7 @@ struct RootView: View {
     @State private var tab = Tab.search
     @State private var searchPath = NavigationPath()
     @State private var savedPath = NavigationPath()
+    @State private var incoming: BrfJob?
 
     enum Tab { case search, saved, about }
 
@@ -73,7 +74,19 @@ struct RootView: View {
                 searchPath.append(AddressRoute(id: a.id))
             }
         }
+        .sheet(item: $incoming) { job in
+            BrfIncomingView(job: job) { id in
+                incoming = nil
+                tab = .search
+                searchPath.append(AddressRoute(id: id))
+            }
+        }
         .onOpenURL { url in
+            // En PDF som delas till appen från till exempel Filer eller Mail.
+            if url.isFileURL {
+                incoming = BrfJob(source: .file(url))
+                return
+            }
             // buyerschoice://a<nummer> eller portalens #a<nummer>
             let s = url.absoluteString
             if let r = s.range(of: #"a(\d+)$"#, options: .regularExpression), let n = Int(s[r].dropFirst()), n >= 0 {

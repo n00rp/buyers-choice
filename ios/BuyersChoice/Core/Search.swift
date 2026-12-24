@@ -96,15 +96,44 @@ struct AdLink: Equatable {
 
     private static let knownBooli = ["3188597": "Vildkaprifolen 5"]
 
+    /// Kommunen i en Hemnet-länk, t.ex. "goteborg" i "...-goteborgs-kommun-...", som plats i `namn`.
+    /// `named` är sant om länken har ordet kommun, även när kommunen inte finns i appen.
+    static func kommun(in t: [String], namn: [String]) -> (index: Int?, named: Bool) {
+        guard let k = t.lastIndex(of: "kommun"), k > 0 else { return (nil, false) }
+        for (i, n) in namn.enumerated() {
+            let ord = Txt.fold(n).split(separator: " ").map(String.init)
+            guard let sist = ord.last, ord.count <= k else { continue }
+            let del = Array(t[(k - ord.count)..<k])
+            // "goteborg-kommun" eller med genitiv-s: "goteborgs-kommun"
+            if del.dropLast() == ord.dropLast(), del.last == sist || del.last == sist + "s" { return (i, true) }
+        }
+        return (nil, true)
+    }
+
+    private var tokens: [String] {
+        (url.path.split(separator: "/").last.map(String.init) ?? "").lowercased().split(separator: "-").map(String.init)
+    }
+
+    /// Som `address(in:)`, men laddar först kommunen som länken nämner. `loading` får kommunens namn innan den laddas.
+    @MainActor func addressLoading(in store: DataStore, loading: @MainActor (String) -> Void) async throws -> Address? {
+        if site == "Hemnet", let km = AdLink.kommun(in: tokens, namn: Kommun.all.map(\.namn)).index, !store.isLoaded(km) {
+            loading(Kommun.all[km].namn)
+            try await store.loadKommun(km)
+        }
+        return address(in: store)
+    }
+
     /// Försöker läsa adressen ur länkens sista del, t.ex. "villa-5rum-torslanda-goteborg-kommun-vildkaprifolen-5-12345".
     @MainActor func address(in store: DataStore) -> Address? {
         if site == "Booli" {
             guard let r = url.path.range(of: #"\d{5,}"#, options: .regularExpression), let label = AdLink.knownBooli[String(url.path[r])] else { return nil }
             return store.address(key: label)
         }
-        let seg = (url.path.split(separator: "/").last.map(String.init) ?? "").lowercased()
-        let t = seg.split(separator: "-").map(String.init)
+        let t = tokens
         guard t.count >= 3 else { return nil }
+        // Nämner länken en kommun som inte finns i appen ska en gata med samma namn någon annanstans inte väljas.
+        let kom = AdLink.kommun(in: t, namn: Kommun.all.map(\.namn))
+        if kom.named, kom.index == nil { return nil }
         var i = t.count - 2
         while i >= 1 {
             defer { i -= 1 }
@@ -113,7 +142,9 @@ struct AdLink: Equatable {
             while L >= 1 {
                 defer { L -= 1 }
                 let key = Txt.fold(t[(i - L)..<i].joined(separator: " ")).replacingOccurrences(of: " ", with: "")
-                guard let sis = store.streetMap[key] else { continue }
+                guard let alla = store.streetMap[key] else { continue }
+                let sis = kom.index.map { km in alla.filter { store.streets[$0].kommun == km } } ?? alla
+                if sis.isEmpty { continue }
                 let rest = t[(i + 1)...].joined(separator: " ") + " " + t[0..<(i - L)].joined(separator: " ")
                 let hit = sis.filter { si in
                     let st = store.streets[si]

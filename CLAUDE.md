@@ -17,6 +17,7 @@ En portal som samlar det en bostadsköpare behöver veta om platsen inför visni
 - **Fler kommuner (2026-11-27):** Partille är tillagd. Mölndal och Kungälv har ingen öppen datatjänst (bara webbkartor), så de väntar. Hämta bara från tjänster som är öppna för datauttag, inte genom att köra kommunernas webbkartor.
 - **Ingen Claude-attribution** i commits eller PR:er. Commits görs som Martin (`n00rp`).
 - **Slutprodukten är en visuell webbportal**, inte en PDF-rapport.
+- **Appen är viktigast (2026-12-24):** iOS-appen går före, webbportalen är sekundär. Nya funktioner byggs i appen först.
 - Användaren (Martin) skriver på svenska. Skriv texter i portalen, commits och svar på svenska.
 
 ## Design
@@ -32,13 +33,15 @@ En portal som samlar det en bostadsköpare behöver veta om platsen inför visni
 - Koordinater är SWEREF 99 12 00 (EPSG:3007).
 - `scripts/` innehåller Python-skripten som byggde JSON-filerna (beroenden: `numpy`, `shapely`, `pyproj`, `tifffile`). De förväntar sig rådata som GeoJSON under `/tmp/geo/`. Nedladdningen gjordes för hand och saknar skript.
 - Övriga kommuner ligger i `portal/k/<kommun>/` med samma filformat. `KOM` i `index.html` listar kommunerna och vad de har data för (`har`). Göteborg ligger först så att adresslänkarna `#a<nummer>` inte ändras. `scripts/kommun_partille.py` hämtar och bygger Partille.
-- **Lager per adress (2026-12-05):** `portal/k/<kommun>/lager.json` listar kartlager (t.ex. förorenad mark, riksintresse kulturmiljö, strandskydd) med texter och källa. Kolumn 18 i `m/*.json` är träffarna `[lager, objekt, meter, …]`. Appen visar dem under Miljö och risk utan ny kod per lager. `scripts/lansstyrelsen.py` hämtar Länsstyrelsernas rikstäckande CC0-lager (EBH, riksintresse kulturmiljö, strandskydd per län) som zip och räknar dem lokalt, och kan användas för alla kommuner.
+- **Lager per adress (2026-12-05):** `portal/k/<kommun>/lager.json` listar kartlager (t.ex. förorenad mark, riksintresse kulturmiljö, strandskydd) med texter och källa. Kolumn 18 i `m/*.json` är träffarna `[lager, objekt, meter, …]`. Appen visar dem under Miljö och risk utan ny kod per lager. `scripts/lansstyrelsen.py` hämtar Länsstyrelsernas rikstäckande CC0-lager (EBH, riksintresse kulturmiljö, strandskydd per län) som zip och räknar dem lokalt, och kan användas för alla kommuner. `scripts/lager_alla.py` lägger in lagren i Göteborg, Partille, Gävle och Helsingborg utan att bygga om resten.
+- **Kommunens ruta:** `ruta` i `portal/k/kommuner.json` är adressernas ytterkanter (SWEREF 99 TM). Appen använder den för att ladda rätt kommun vid "Adressen där jag är".
 - **Borås (2026-12-05)** byggs av `scripts/kommun_boras.py` med stadens egna lager: alla gällande planer med plankarta (Planöversikt), fastigheter (CC0), pågående planer och Borås bygger med länk till varje plans sida, förskolor och hållplatser. Buller, översvämning och farligt gods finns bara som kartbild (tjänsten lämnar inte ut geometrier) och hämtas inte. Utom adresser och fastigheter anger staden ingen licens för lagren.
 - `scripts/screenshots.js` tar skärmbilderna i `docs/screenshots/` medan portalen körs.
 - Exempeladressen **Vildkaprifolen 5, Torslanda** har en fullständig rapport med manuellt tolkade planbestämmelser (`data/vildkaprifolen-5-detaljplan.json`). Andra adresser får en grundrapport.
 - **Jämför adresser** (`#jamfor-<nr>-<nr>`): två eller tre adresser sida vid sida, byggt på samma förberäknade data som grundrapporten. Inga markeringar av bästa värde, bara ett reglage som döljer lika rader.
 - `arkiv/vildkaprifolen-5.html` är den första prototypen för en enda adress.
 - **iOS-app (2026-11-27):** nativ SwiftUI under `ios/` (iOS 17+), läser samma JSON från GitHub Pages. Martin har ingen Mac, så allt byggs i `.github/workflows/ios.yml` på macOS: tester, skärmbilder (läggs i grenen `ios-skarmbilder`, med apploggar och kraschrapporter) och TestFlight för hand. Se `ios/README.md`. Undvik `async let` med `try?` i vyernas laddning, det kraschade i Swift-körtiden.
+- **Föreningens ekonomi i appen (2026-12-24):** användaren läser in årsredovisningen som PDF, foto eller bild, eller fyller i själv. `BrfReader.swift` läser text med PDFKit och Vision i telefonen, `BrfParser.swift` hittar nyckeltalen (BFNAR 2023:1) i flerårsöversikten och `BrfReport.swift` har modellen och beräkningarna. Det som är osäkert lämnas tomt. Användaren kontrollerar alltid siffrorna mot originalet innan de sparas, och varningen om fel följer med i resultatet (Martins krav). Filen sparas inte. Tester använder bara påhittade siffror (`BrfExample.swift`), lägg aldrig in en riktig årsredovisning i repot.
 
 ### Köra lokalt
 
@@ -73,4 +76,4 @@ Externa länkar från tidigare arbete:
 - Linjer per hållplats räknas fram ur linjesträckningar (`scripts/build_linjer.py`, inom 45 m), inte tidtabeller, så en linje som kör förbi utan att stanna kan komma med.
 - Ett hämtningsskript som laddar ned rådata, så att hela datakedjan kan köras om med ett kommando.
 - Bygglov ingår inte ännu.
-- **Föreningens ekonomi** (vyn `#forening`, under Bostaden) bygger på att användaren själv fyller i uppgifter ur årsredovisningen, eftersom den inte är öppna data. Inmatningen sparas i localStorage per adress (`bc-brf:<adress>`). Knappen "Fyll i exempelvärden" ger påhittade värden som märks som exempel. Att läsa in årsredovisningen automatiskt (t.ex. uppladdad PDF eller Bolagsverkets API för digitalt inlämnade årsredovisningar) återstår och kräver troligen backend.
+- **Föreningens ekonomi** (vyn `#forening`, under Bostaden) bygger på att användaren själv fyller i uppgifter ur årsredovisningen, eftersom den inte är öppna data. Inmatningen sparas i localStorage per adress (`bc-brf:<adress>`). Knappen "Fyll i exempelvärden" ger påhittade värden som märks som exempel. Att läsa in årsredovisningen automatiskt (t.ex. uppladdad PDF eller Bolagsverkets API för digitalt inlämnade årsredovisningar) återstår. Från räkenskapsår som börjar 2025-01-01 ska alla föreningar lämna in till Bolagsverket, men på papper, så de finns inte i Bolagsverkets öppna data (kontrollerat 2026-12-24). Planen är att köparen delar PDF:en till appen, som läser den i telefonen.

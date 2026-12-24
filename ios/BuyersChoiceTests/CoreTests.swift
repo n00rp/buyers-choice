@@ -115,11 +115,56 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(k?.sourceRows.first?.1, "Gävle kommun")
     }
 
+    // Rutan i kommuner.json avgör vilken kommun en position ligger i innan adresserna är laddade.
+    func testRuta() throws {
+        let k = try XCTUnwrap(Kommun.fromJSON(["id": "boras", "namn": "Borås", "b": 298_000_000, "ruta": [358779, 6381301, 397590, 6422884]]))
+        let boras = Sweref.fromWGS84(CLLocationCoordinate2D(latitude: 57.7210, longitude: 12.9401), crs: k.crs)
+        XCTAssertTrue(k.rymmer(e: boras.e, n: boras.n, marginal: 0))
+        let gavle = Sweref.fromWGS84(CLLocationCoordinate2D(latitude: 60.6749, longitude: 17.1413), crs: k.crs)
+        XCTAssertFalse(k.rymmer(e: gavle.e, n: gavle.n, marginal: 300))
+        XCTAssertFalse(k.rymmer(e: 358_400, n: 6_400_000, marginal: 300))
+        XCTAssertTrue(k.rymmer(e: 358_500, n: 6_400_000, marginal: 300))
+        XCTAssertFalse(try XCTUnwrap(Kommun.fromJSON(["id": "x", "namn": "X", "b": 1])).rymmer(e: 0, n: 0, marginal: 300))
+    }
+
+    func testKommunInAdLink() {
+        let namn = ["Göteborg", "Partille", "Borås", "Upplands Väsby"]
+        func k(_ s: String) -> (index: Int?, named: Bool) { AdLink.kommun(in: s.split(separator: "-").map(String.init), namn: namn) }
+        XCTAssertEqual(k("lagenhet-2rum-centrum-boras-kommun-brodalsgatan-17e-12345").index, 2)
+        XCTAssertEqual(k("villa-5rum-torslanda-goteborgs-kommun-vildkaprifolen-5-12345").index, 0)
+        XCTAssertEqual(k("villa-5rum-upplands-vasby-kommun-storgatan-5-12345").index, 3)
+        // En kommun som inte finns i appen ska inte bli en träff någon annanstans.
+        XCTAssertNil(k("villa-5rum-malmo-kommun-storgatan-5-12345").index)
+        XCTAssertTrue(k("villa-5rum-malmo-kommun-storgatan-5-12345").named)
+        XCTAssertFalse(k("villa-storgatan-5-12345").named)
+    }
+
     func testAdLink() {
         XCTAssertEqual(AdLink.parse("https://www.hemnet.se/bostad/x-1")?.site, "Hemnet")
         XCTAssertEqual(AdLink.parse("www.booli.se/annons/123")?.site, "Booli")
         XCTAssertNil(AdLink.parse("http://www.hemnet.se/bostad/x"))
         XCTAssertNil(AdLink.parse("https://example.com"))
+    }
+}
+
+final class PlanWorkTests: XCTestCase {
+    private func item(_ fas: String) -> PlanWorkItem {
+        PlanWorkItem(work: PlanWork(namn: "Kviberg - Bostäder", slag: "Detaljplan", steg: "", fas: fas, e: 0, n: 0, lank: nil, syn: (nil, nil), ungefar: false), m: 100)
+    }
+
+    func testLagaKraftIsNotBuilding() {
+        XCTAssertFalse(item("lagakraft").isBuilding)
+        XCTAssertTrue(item("lagakraft").isDecided)
+        XCTAssertTrue(item("bygge").isBuilding)
+        XCTAssertFalse(item("bygge").isDecided)
+        XCTAssertFalse(item("samrad").isDecided)
+    }
+
+    func testPartilleShowsGoteborgPlanWork() throws {
+        let p = try XCTUnwrap(Kommun.all.first { $0.id == "partille" })
+        XCTAssertTrue(p.visarPlanarbete)
+        XCTAssertFalse(p.has(.planarbete))
+        XCTAssertFalse(try XCTUnwrap(Kommun.fromJSON(["id": "gavle", "namn": "Gävle", "b": 1])).visarPlanarbete)
     }
 }
 

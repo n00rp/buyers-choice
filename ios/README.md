@@ -6,6 +6,7 @@ En nativ app i SwiftUI (iOS 17 och senare) som visar samma grundrapport som port
 
 - `project.yml` beskriver Xcode-projektet. Projektfilen skapas med [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`xcodegen generate`) och checkas inte in.
 - `BuyersChoice/Core/` läser och räknar på datan: koordinater (SWEREF 99 12 00 till WGS 84), sökning, texter i rapporten och det användaren sparar.
+- `BuyersChoice/Core/Brf*.swift` läser av bostadsrättsföreningars årsredovisningar (PDF, foto eller bild) i telefonen.
 - `BuyersChoice/UI/` är vyerna: sök, rapport, karta, sparade och om.
 - `BuyersChoiceTests/` är enhetstester för omräkning, sökning och tolkning av filerna.
 - `scripts/` används av molnbygget för att välja simulator och ta skärmbilder.

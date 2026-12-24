@@ -2148,7 +2148,7 @@ function renderQuestions(a,pl,m,r,fut,pa){
   if(r[10]!=null&&r[10]<=150)Q.push(["fg","Vad transporteras på den närliggande leden för farligt gods?",`Avstånd: ${fmtD(r[10])}.`]);
   (pa||[]).filter(x=>x.m<=1000&&!["bygge","lagakraft"].includes(x.fas)).slice(0,2).forEach((x,i)=>{const sy=synTxt(x);
     Q.push(["pa"+i,`Vet säljaren något om planarbetet ${x.namn.replace(/^[^–-]+\s[–-]\s/,"").replace(/^./,c=>c.toLowerCase())}?`,`${x.slag}, ${(PA_KORT[x.fas]||"okänt skede").toLowerCase()}, ${fmtD(x.m)} bort.${sy&&!sy.past?" "+sy.txt:""}`]);});
-  (pa||[]).filter(x=>x.m<=500&&["bygge","lagakraft"].includes(x.fas)).slice(0,1).forEach(x=>Q.push(["pab",`När väntas bygget av ${x.namn.replace(/^[^–-]+\s[–-]\s/,"").replace(/^./,c=>c.toLowerCase())} vara klart, och hur påverkar det trafik och utsikt?`,`${PA_KORT[x.fas]}, ${fmtD(x.m)} bort.`]));
+  (pa||[]).filter(x=>x.m<=500&&x.fas==="bygge").slice(0,1).forEach(x=>Q.push(["pab",`När väntas bygget av ${x.namn.replace(/^[^–-]+\s[–-]\s/,"").replace(/^./,c=>c.toLowerCase())} vara klart, och hur påverkar det trafik och utsikt?`,`${PA_KORT[x.fas]}, ${fmtD(x.m)} bort.`]));
   (fut||[]).filter(x=>x.d<=1000).slice(0,2).forEach((x,i)=>Q.push(["fut"+i,`Vet säljaren något om ${x.f.n||x.f.k.toLowerCase()}?`,`${x.proj?"Samhällsbyggnadsprojekt hos kommunen":"Utpekat i översiktsplanen"}, ${x.d===0?"vid adressen":fmtD(x.d)} bort.`]));
   const key=id=>"bc-q:"+a.l+":"+id;
   $("#b-q").innerHTML=`<ul class="q">${Q.map(([id,q,s])=>{let on=false;try{on=localStorage.getItem(key(id))==="1";}catch(e){}

@@ -139,6 +139,8 @@ final class DataStore {
         generation += 1
     }
 
+    func isLoaded(_ km: Int) -> Bool { kommuner.indices.contains(km) && kommuner[km] != nil }
+
     /// Laddar en kommun som listas i k/kommuner.json.
     func loadKommun(_ km: Int) async throws {
         guard Kommun.all.indices.contains(km), kommuner.indices.contains(km), kommuner[km] == nil else { return }
@@ -326,11 +328,23 @@ final class DataStore {
         return f
     }
 
+    /// Laddar de kommuner vars område täcker positionen, så att närmaste adress går att hitta även där
+    /// användaren inte har sökt. `loading` får kommunens namn innan den laddas.
+    func loadKommuner(at c: CLLocationCoordinate2D, marginal: Double = 300, loading: @MainActor (String) -> Void = { _ in }) async throws {
+        for km in Kommun.all.indices where kommuner.indices.contains(km) && kommuner[km] == nil {
+            let K = Kommun.all[km]
+            let p = Sweref.fromWGS84(c, crs: K.crs)
+            guard K.rymmer(e: p.e, n: p.n, marginal: marginal) else { continue }
+            loading(K.namn)
+            try await loadKommun(km)
+        }
+    }
+
     /// Kommunens lager.json, om kommunen har en. Saknas filen blir listan tom.
     func layers(for a: Address) async -> [Layer] {
         if let l = layerCache[a.kommun] { return l }
         let K = Kommun.all[a.kommun]
-        guard K.lazy, let d = try? await Remote.shared.data(K.dir + "lager.json"),
+        guard let d = try? await Remote.shared.data(K.dir + "lager.json"),
               let l = try? await Task.detached(operation: { try Parse.layers(d) }).value else { return [] }
         layerCache[a.kommun] = l
         return l

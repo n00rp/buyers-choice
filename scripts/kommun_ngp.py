@@ -170,6 +170,43 @@ def skolor(kod):
     return ut
 
 
+def lager_traffar(lager, pts):
+    """{adress: [lager, objekt, meter, ...]} för objekten inom varje lagers radie,
+    högst åtta per lager och adress, närmast först."""
+    import shapely
+    lhits = collections.defaultdict(list)
+    for li, L in enumerate(lager):
+        obj = L['o']
+        if not obj:
+            continue
+        tree = shapely.STRtree([g for _, g in obj])
+        r = L.get('radie', 0)
+        q = shapely.buffer(pts, r) if r else pts
+        ai, gi = tree.query(q, predicate='intersects')
+        for i, j in zip(ai, gi):
+            m = round(obj[int(j)][1].distance(pts[int(i)]))
+            lhits[int(i)].append((li, int(j), m))
+    for i, h in lhits.items():
+        h.sort(key=lambda t: (t[0], t[2]))
+        flat, per = [], collections.Counter()
+        for t in h:
+            per[t[0]] += 1
+            if per[t[0]] <= 8:
+                flat += list(t)
+        lhits[i] = flat
+    return lhits
+
+
+def skriv_lager(ut, lager):
+    if lager:
+        json.dump({'l': [{k: v for k, v in L.items() if k != 'o'} | {'o': [o for o, _ in L['o']]} for L in lager]},
+                  open(ut + 'lager.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+        for L in lager:
+            print(f"  lager {L['id']}: {len(L['o'])} objekt")
+    elif os.path.exists(ut + 'lager.json'):
+        os.remove(ut + 'lager.json')
+
+
 def bygg(a):
     import numpy as np, shapely
     from shapely.geometry import mapping
@@ -277,34 +314,8 @@ def bygg(a):
     if ex.get('nationella'):
         xs, ys = [x[2] for x in adr], [x[3] for x in adr]
         lager += ex['nationella'](a.kod, (min(xs) - 2000, min(ys) - 2000, max(xs) + 2000, max(ys) + 2000))
-    lhits = collections.defaultdict(list)
-    for li, L in enumerate(lager):
-        obj = L['o']
-        if not obj:
-            continue
-        tree = shapely.STRtree([g for _, g in obj])
-        r = L.get('radie', 0)
-        q = shapely.buffer(pts, r) if r else pts
-        ai, gi = tree.query(q, predicate='intersects')
-        for i, j in zip(ai, gi):
-            m = round(obj[int(j)][1].distance(pts[int(i)]))
-            lhits[int(i)].append((li, int(j), m))
-    # högst åtta träffar per lager och adress, närmast först
-    for i, h in lhits.items():
-        h.sort(key=lambda t: (t[0], t[2]))
-        flat, per = [], collections.Counter()
-        for t in h:
-            per[t[0]] += 1
-            if per[t[0]] <= 8:
-                flat += list(t)
-        lhits[i] = flat
-    if lager:
-        json.dump({'l': [{k: v for k, v in L.items() if k != 'o'} | {'o': [o for o, _ in L['o']]} for L in lager]},
-                  open(ut + 'lager.json', 'w'), ensure_ascii=False, separators=(',', ':'))
-        for L in lager:
-            print(f"  lager {L['id']}: {len(L['o'])} objekt")
-    elif os.path.exists(ut + 'lager.json'):
-        os.remove(ut + 'lager.json')
+    lhits = lager_traffar(lager, pts)
+    skriv_lager(ut, lager)
 
     E0, N0 = min(x[2] for x in adr), min(x[3] for x in adr)
     streets = collections.OrderedDict()
@@ -378,11 +389,20 @@ def bygg(a):
     sokindex()
 
 
+def ruta(kid):
+    """[minst x, minst y, störst x, störst y] för kommunens adresser (SWEREF 99 TM). Appen använder den
+    för att veta vilken kommun en position ligger i innan adresserna har laddats."""
+    a = json.load(open(f'{PORTAL}k/{kid}/adresser.json', encoding='utf-8'))
+    e, n = a['o']
+    r = [x for s in a['s'] for x in s[1]]
+    return [e + min(x[1] for x in r), n + min(x[2] for x in r), e + max(x[1] for x in r), n + max(x[2] for x in r)]
+
+
 def registrera(post):
     """Lägger in eller ersätter kommunen i portal/k/kommuner.json. Adressnumren börjar på kod * KSTEG."""
     lista = PORTAL + 'k/kommuner.json'
     alla = [k for k in (json.load(open(lista, encoding='utf-8')) if os.path.exists(lista) else []) if k['id'] != post['id']]
-    alla.append({**post, 'b': int(post['kod']) * KSTEG})
+    alla.append({**post, 'b': int(post['kod']) * KSTEG, 'ruta': ruta(post['id'])})
     json.dump(sorted(alla, key=lambda k: k['kod']), open(lista, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 

@@ -13,6 +13,7 @@ final class UserStore {
     private var ads: [String: String] = [:]
     private var checked: Set<String> = []
     private var forms: [String: String] = [:]
+    private var brfs: [String: BrfReport] = [:]
 
     init() {
         saved = d.stringArray(forKey: "bc-saved") ?? []
@@ -20,6 +21,7 @@ final class UserStore {
         ads = d.dictionary(forKey: "bc-ads") as? [String: String] ?? [:]
         checked = Set(d.stringArray(forKey: "bc-q") ?? [])
         forms = d.dictionary(forKey: "bc-form") as? [String: String] ?? [:]
+        brfs = d.data(forKey: "bc-brf").flatMap { try? JSONDecoder().decode([String: BrfReport].self, from: $0) } ?? [:]
     }
 
     // MARK: Sparade
@@ -79,6 +81,21 @@ final class UserStore {
     func setForm(_ f: Boendeform?, for key: String) {
         forms[key] = f?.rawValue
         d.set(forms, forKey: "bc-form")
+    }
+
+    // MARK: Föreningens ekonomi
+
+    func brf(_ key: String) -> BrfReport? {
+        #if DEBUG
+        // Skärmbildsskriptet visar påhittade siffror: -uiBrf visa
+        if d.string(forKey: "uiBrf") == "visa" { return brfs[key] ?? BrfExample.report }
+        #endif
+        return brfs[key]
+    }
+
+    func setBrf(_ r: BrfReport?, for key: String) {
+        brfs[key] = r
+        d.set(try? JSONEncoder().encode(brfs), forKey: "bc-brf")
     }
 }
 

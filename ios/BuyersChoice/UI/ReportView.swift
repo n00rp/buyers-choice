@@ -20,7 +20,7 @@ final class ReportModel {
         // Hämtas i tur och ordning. async let med try? kraschade i Swift-körtiden (swift_task_dealloc).
         let e = try? await store.env(for: address)
         let f = try? await store.future(for: address)
-        let pw: PlanWorkData? = store.kommun(address).has(.planarbete) ? await store.planWork() : nil
+        let pw: PlanWorkData? = store.kommun(address).visarPlanarbete ? await store.planWork() : nil
         let ly = await store.layers(for: address)
         meta = e?.0
         row = e?.1
@@ -54,12 +54,13 @@ final class ReportModel {
 }
 
 enum ReportSection: String, CaseIterable, Identifiable {
-    case oversikt, fastighet, miljo, omradet, service, fragor, kallor
+    case oversikt, fastighet, forening, miljo, omradet, service, fragor, kallor
     var id: String { rawValue }
     var title: String {
         switch self {
         case .oversikt: return "Översikt"
         case .fastighet: return "Fastighet och plan"
+        case .forening: return "Föreningens ekonomi"
         case .miljo: return "Miljö och risk"
         case .omradet: return "Planer i området"
         case .service: return "Närservice"
@@ -130,7 +131,7 @@ struct ReportView: View {
 
                     header(model, K)
                     StreetView(coordinate: a.coordinate, label: a.label)
-                    sectionBar(proxy)
+                    sectionBar(proxy, showsBrf(a) ? ReportSection.allCases : ReportSection.allCases.filter { $0 != .forening })
 
                     AdCard(address: a)
 
@@ -138,6 +139,10 @@ struct ReportView: View {
                         .id(ReportSection.oversikt)
                     PropertySection(model: model, plans: plans)
                         .id(ReportSection.fastighet)
+                    if showsBrf(a) {
+                        BrfSection(address: a)
+                            .id(ReportSection.forening)
+                    }
                     EnvironmentSection(model: model)
                         .id(ReportSection.miljo)
                     AreaSection(model: model)
@@ -157,9 +162,9 @@ struct ReportView: View {
                 // Skärmbildsskriptet kan be om ett visst avsnitt: -uiSection miljo
                 if !model.loading { Log.write("Rapport: visas") }
                 if !model.loading, UserDefaults.standard.string(forKey: "uiMap") != nil { showMap = true }
-                guard !model.loading, let s = UserDefaults.standard.string(forKey: "uiSection").flatMap(ReportSection.init(rawValue:)) else { return }
+                guard !model.loading, let name = UserDefaults.standard.string(forKey: "uiSection") else { return }
                 try? await Task.sleep(for: .milliseconds(400))
-                proxy.scrollTo(s, anchor: .top)
+                if let s = ReportSection(rawValue: name) { proxy.scrollTo(s, anchor: .top) } else { proxy.scrollTo(name, anchor: .top) }
             }
         }
         .navigationTitle(a.label)
@@ -214,10 +219,16 @@ struct ReportView: View {
         }
     }
 
-    private func sectionBar(_ proxy: ScrollViewProxy) -> some View {
+    /// Avsnittet gäller bostadsrätter. Innan boendeformen är vald visas det också.
+    private func showsBrf(_ a: Address) -> Bool {
+        let f = user.form(a.key)
+        return f == nil || f == .bostadsratt
+    }
+
+    private func sectionBar(_ proxy: ScrollViewProxy, _ sections: [ReportSection]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(ReportSection.allCases.dropFirst()) { s in
+                ForEach(sections.dropFirst()) { s in
                     Button(s.title) {
                         withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(s, anchor: .top) }
                     }

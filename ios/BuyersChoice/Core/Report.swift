@@ -167,7 +167,11 @@ struct PlanWorkItem: Identifiable {
     /// Steg 0–5 för stapeln, eller nil om skedet inte ingår i stegen.
     var stepIndex: Int? { PlanWorkItem.steps.firstIndex(of: work.fas == "overklagad" ? "antagande" : work.fas) }
 
-    var isBuilding: Bool { work.fas == "bygge" || work.fas == "lagakraft" }
+    /// Bygget har börjat enligt stadens projektdatabas.
+    var isBuilding: Bool { work.fas == "bygge" }
+
+    /// Planen eller programmet är beslutat. Det säger inget om när, eller om, något byggs.
+    var isDecided: Bool { work.fas == "lagakraft" }
 
     static func near(_ a: Address, data: PlanWorkData?) -> [PlanWorkItem] {
         guard let data else { return [] }
@@ -205,7 +209,7 @@ struct Question: Identifiable {
 
     @MainActor
     static func build(address a: Address, store: DataStore, plans pl: [PlanInfo], meta m: EnvMeta?, row r: EnvRow?,
-                      future: [FutureItem], work: [PlanWorkItem], form: Boendeform? = nil) -> [Question] {
+                      future: [FutureItem], work: [PlanWorkItem], form: Boendeform? = nil, brf: BrfReport? = nil) -> [Question] {
         var Q: [Question] = []
         let K = store.kommun(a)
         let main = pl.first { $0.group == .plan }
@@ -232,9 +236,7 @@ struct Question: Identifiable {
         }
         switch form {
         case .bostadsratt:
-            Q.append(.init(id: "brf-reno", text: "Vilka större renoveringar har gjorts, och vilka planeras?", detail: "Till exempel stambyte, fönster, tak, fasad och hiss. Står i årsredovisningen och underhållsplanen."))
-            Q.append(.init(id: "brf-avgift", text: "Hur har månadsavgiften ändrats, och är någon höjning beslutad?", detail: "Fråga också hur stor del av avgiften som går till räntor på föreningens lån."))
-            Q.append(.init(id: "brf-mark", text: "Äger föreningen marken, eller har den tomträtt?", detail: "Vid tomträtt betalar föreningen tomträttsavgäld till kommunen, och den kan höjas."))
+            Q += brfQuestions(brf)
             Q.append(.init(id: "brf-forsakring", text: "Ingår bostadsrättstillägget i föreningens försäkring?", detail: "Annars behöver du teckna det själv."))
         case .hyresratt:
             Q.append(.init(id: "hr-reno", text: "Planerar hyresvärden renovering eller ombyggnad?", detail: "Större renoveringar kan höja hyran. Fråga när det senast gjordes något i huset."))
@@ -282,7 +284,7 @@ struct Question: Identifiable {
         if let g = r?.farligtGods, g <= 150 {
             Q.append(.init(id: "fg", text: "Vad transporteras på den närliggande leden för farligt gods?", detail: "Avstånd: \(Txt.dist(g))."))
         }
-        for (i, x) in work.filter({ $0.m <= 1000 && !$0.isBuilding }).prefix(2).enumerated() {
+        for (i, x) in work.filter({ $0.m <= 1000 && !$0.isBuilding && !$0.isDecided }).prefix(2).enumerated() {
             let sy = x.synpunkter()
             let fas = (PlanWorkItem.short[x.work.fas] ?? "okänt skede").lowercased()
             Q.append(.init(id: "pa\(i)", text: "Vet säljaren något om planarbetet \(x.shortName)?",
@@ -292,10 +294,46 @@ struct Question: Identifiable {
             Q.append(.init(id: "pab", text: "När väntas bygget av \(x.shortName) vara klart, och hur påverkar det trafik och utsikt?",
                            detail: "\(PlanWorkItem.short[x.work.fas] ?? ""), \(Txt.dist(x.m)) bort."))
         }
+        if let x = work.first(where: { $0.m <= 500 && $0.isDecided && $0.work.slag == "Detaljplan" }) {
+            Q.append(.init(id: "palk", text: "Vet säljaren om och när bygget enligt planen \(x.shortName) ska börja?",
+                           detail: "Detaljplanen har fått laga kraft, \(Txt.dist(x.m)) bort. Projektdatabasen anger inget pågående bygge för den."))
+        }
         for (i, x) in future.filter({ $0.m <= 1000 }).prefix(2).enumerated() {
             let f = x.feature
             Q.append(.init(id: "fut\(i)", text: "Vet säljaren något om \(f.n.isEmpty ? f.k.lowercased() : f.n)?",
                            detail: "\(x.isProject ? "Samhällsbyggnadsprojekt hos kommunen" : "Utpekat i översiktsplanen"), \(x.m == 0 ? "vid adressen" : Txt.dist(x.m)) bort."))
+        }
+        return Q
+    }
+
+    /// Frågorna om föreningen. Med en inläst årsredovisning utgår de från siffrorna i den.
+    static func brfQuestions(_ b: BrfReport?) -> [Question] {
+        func page(_ t: BrfReport.Quote.Topic) -> String? {
+            b?.quotes.first { $0.topic == t }.map { "Årsredovisningen tar upp det på sidan \($0.page)." }
+        }
+        func value(_ k: BrfKey) -> String? {
+            b?.latest(k).map { k.format($0.value) + ($0.year.map { " (\($0))" } ?? "") }
+        }
+        var Q: [Question] = [
+            .init(id: "brf-reno", text: "Vilka större renoveringar har gjorts, och vilka planeras?",
+                  detail: page(.stammar).map { "Fråga särskilt om stammarna. " + $0 } ?? "Till exempel stambyte, fönster, tak, fasad och hiss. Står i årsredovisningen och underhållsplanen."),
+            .init(id: "brf-avgift", text: "Hur har månadsavgiften ändrats, och är någon höjning beslutad?",
+                  detail: value(.avg).map { "Årsavgiften är i snitt \($0) per kvm. Årsredovisningen kan vara gammal, så fråga vad som har beslutats sedan dess." } ?? "Fråga också hur stor del av avgiften som går till räntor på föreningens lån."),
+        ]
+        if let s = value(.skuldbr) ?? value(.skuld) {
+            Q.append(.init(id: "brf-lan", text: "När ska föreningens lån läggas om, och vilken ränta har de i dag?",
+                           detail: "Skulden är \(s) per kvm" + (value(.ranta).map { ", och räntekänsligheten är \($0)" } ?? "") + "."))
+        }
+        if let s = value(.spar) {
+            Q.append(.init(id: "brf-spar", text: "Hur ska föreningen betala det underhåll som planeras?",
+                           detail: "Sparandet är \(s) per kvm. Alternativen är oftast sparade pengar, nya lån eller höjd avgift."))
+        }
+        switch b?.mark {
+        case .tomtratt:
+            Q.append(.init(id: "brf-mark", text: "När ändras tomträttsavgälden nästa gång, och med hur mycket?", detail: "Föreningen har tomträtt och betalar avgäld till markägaren."))
+        case .ager: break
+        case nil:
+            Q.append(.init(id: "brf-mark", text: "Äger föreningen marken, eller har den tomträtt?", detail: "Vid tomträtt betalar föreningen tomträttsavgäld till kommunen, och den kan höjas."))
         }
         return Q
     }
