@@ -19,8 +19,14 @@ class Regel(unittest.TestCase):
         self.assertEqual(p.regel("P-förbud tisdagar klockan 09.00 - 12.00 udda veckor under tiden 15:e mars - 30:e april."), [2, 540, 720, 1, 315, 430])
         self.assertEqual(p.regel("Måndag klockan 09.00 - 12.00 jämna veckor under tiden 1:a oktober - 30 april."), [1, 540, 720, 2, 1001, 430])
 
+    def test_stadens_andra_satt_att_skriva(self):
+        self.assertEqual(p.regel("Tisdagar jämna veckor klockan 09.00 - 12.00 under tiden 15:e mars - 30:e april."), [2, 540, 720, 2, 315, 430])
+        self.assertEqual(p.regel("Måndagar klockan 02.00 - 07.00 och udda veckor."), [1, 120, 420, 1, 101, 1231])
+        self.assertEqual(p.regel("Torsdag klockan 09.00 - 12.00 1:a oktober - 30:e april."), [4, 540, 720, 0, 1001, 430])
+
     def test_okand_text_ger_ingen_regel(self):
-        for t in ("P-förbud Må-Fr 07-17.", "Onsdag klockan 02.00 - 07.00. Gäller ej helgdag.", "Onsdag klockan 22.00 - 06.00.", "", None):
+        for t in ("P-förbud Må-Fr 07-17.", "Onsdag klockan 02.00 - 07.00. Gäller ej helgdag.", "Onsdag klockan 22.00 - 06.00.",
+                  "Tisdag klockan 08.00 - 10.00 udda datum.", "Måndagar - fredagar klockan 09.00 - 11.00.", "Klockan 07.00 - 18.00.", "", None):
             self.assertIsNone(p.regel(t))
 
 

@@ -37,8 +37,9 @@ KOL = ["typ", "namn", "platser", "zon", "kostnad", "maxtid", "villkor", "stad", 
 DAGAR = ["måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag", "söndag"]
 MAN = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"]
 REGEL = re.compile(
-    rf"(?:P-förbud )?({'|'.join(DAGAR)})(?:ar)? klockan (\d\d)\.(\d\d) - (\d\d)\.(\d\d)(?: (udda|jämna) veckor)?"
-    rf"(?: under tiden (\d+)(?::[ae])? ({'|'.join(MAN)}) - (\d+)(?::[ae])? ({'|'.join(MAN)}))?\.?", re.I)
+    rf"(?:P-förbud )?(?P<dag>{'|'.join(DAGAR)})(?:ar)?(?: (?P<v1>udda|jämna) veckor)? klockan (\d\d)\.(\d\d) - (\d\d)\.(\d\d)"
+    rf"(?:(?: och)? (?P<v2>udda|jämna) veckor)?"
+    rf"(?:(?: under tiden)? (?P<d1>\d+)(?::[ae])? (?P<m1>{'|'.join(MAN)}) - (?P<d2>\d+)(?::[ae])? (?P<m2>{'|'.join(MAN)}))?\.?", re.I)
 
 
 def hamta(tjanst, nyckel):
@@ -59,15 +60,16 @@ def regel(text):
     m = REGEL.fullmatch((text or "").strip())
     if not m:
         return None
-    start, slut = int(m[2]) * 60 + int(m[3]), int(m[4]) * 60 + int(m[5])
-    if slut <= start:
+    t = [int(g) for g in m.group(3, 4, 5, 6)]
+    start, slut = t[0] * 60 + t[1], t[2] * 60 + t[3]
+    if slut <= start or m["v1"] and m["v2"]:
         return None
-    vecka = {None: 0, "udda": 1, "jämna": 2}[m[6] and m[6].lower()]
+    vecka = {"": 0, "udda": 1, "jämna": 2}[(m["v1"] or m["v2"] or "").lower()]
     fran, till = 101, 1231
-    if m[7]:
-        fran = (MAN.index(m[8].lower()) + 1) * 100 + int(m[7])
-        till = (MAN.index(m[10].lower()) + 1) * 100 + int(m[9])
-    return [DAGAR.index(m[1].lower()) + 1, start, slut, vecka, fran, till]
+    if m["d1"]:
+        fran = (MAN.index(m["m1"].lower()) + 1) * 100 + int(m["d1"])
+        till = (MAN.index(m["m2"].lower()) + 1) * 100 + int(m["d2"])
+    return [DAGAR.index(m["dag"].lower()) + 1, start, slut, vecka, fran, till]
 
 
 def sweref(lat, lon):
