@@ -42,6 +42,9 @@ struct Kommun: Identifiable, Hashable {
     /// Göteborgs projektdatabas visas, antingen för stadens egna adresser eller för en grannkommun.
     var visarPlanarbete: Bool { has(.planarbete) || grannPlanarbete }
 
+    /// Bygglov hämtas från stadens anslagstavla. Finns bara för Göteborg.
+    var visarBygglov: Bool { id == "goteborg" }
+
     /// Om en punkt i kommunens koordinatsystem ligger inom rutan, med marginal i meter.
     func rymmer(e: Double, n: Double, marginal: Double) -> Bool {
         guard ruta.count == 4 else { return false }

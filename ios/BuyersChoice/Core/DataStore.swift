@@ -79,6 +79,7 @@ final class DataStore {
     @ObservationIgnored private var futureCache: [Int: FutureData] = [:]
     @ObservationIgnored private var layerCache: [Int: [Layer]] = [:]
     @ObservationIgnored private var planWorkCache: PlanWorkData?
+    @ObservationIgnored private var permitCache: PermitData?
     @ObservationIgnored private var komTasks: [Int: Task<Void, Error>] = [:]
     @ObservationIgnored private var sokCache: [String: [LazyStreet]] = [:]
 
@@ -354,6 +355,14 @@ final class DataStore {
         if let p = planWorkCache { return p }
         guard let d = try? await Remote.shared.data("bevakning/planarbete.json"), let p = try? Parse.planWork(d) else { return nil }
         planWorkCache = p
+        return p
+    }
+
+    /// Bygglov ur Göteborgs Stads anslagstavla.
+    func permits() async -> PermitData? {
+        if let p = permitCache { return p }
+        guard let d = try? await Remote.shared.data("bevakning/bygglov.json"), let p = try? Parse.permits(d) else { return nil }
+        permitCache = p
         return p
     }
 }

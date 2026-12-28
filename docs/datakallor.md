@@ -147,7 +147,7 @@ Detaljplanen är sista steget i en kedja. Staden följer översiktsplan, fördju
 | Pågående detaljplaner | Samråd och granskning med alla utredningar (buller, geoteknik, trafik, MKB). | Projektsidor och PDF:er på goteborg.se och www5.goteborg.se | Nej |
 | Markanvisningar | Att kommunal mark ska säljas eller upplåtas för byggande. | Lista på goteborg.se, beslut i exploateringsnämnden | Nej |
 | Trafik- och infrastrukturbeslut | Nya vägar och kollektivtrafik, med tidplan och budget. | Exploaterings- och stadsmiljönämndens handlingar, Trafikverket | Nej |
-| Bygglov | Vad grannar fått bygga eller sökt om. | Kungörelser i Post- och Inrikes Tidningar. Stadens diarium via begäran. Ingen öppen datatjänst hittad. | Delvis |
+| Bygglov | Vad grannar fått bygga eller sökt om. | Stadens digitala anslagstavla, läses dagligen (se `docs/bevakning.md`). Äldre lov via begäran. Ingen öppen datatjänst hittad. | Delvis |
 | Kulturmiljö, bevarandeprogram, byggnader före 1930 | Begränsningar för om- och tillbyggnad. | WMS på geodata-external.sbk.goteborg.se (sbf-kulturmiljo-v2, sbf-byggnad-nybyggnadsar-v1) | Ja |
 | Riksintresse totalförsvaret, strandskydd, naturreservat | Bullerpåverkan och byggbegränsningar. | WMS från staden, Försvarsmakten och Länsstyrelsen | Ja |
 | Trafikbuller (beräknat 2018, 2021, 2023) | dB(A) vid fasad och på tomt. | WMS på geoserverextern.miljoforvaltningen.goteborg.se (inte öppnad i miljön än) | Ja |

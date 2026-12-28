@@ -10,6 +10,8 @@ GitHub Actions, varje morgon 06.30
        ├─ bevakning/lage.json               senaste läget
        ├─ portal/bevakning/planarbete.json  pågående och avslutat planarbete med läge
        └─ portal/bevakning/handelser.json   händelser det senaste året
+  └─ scripts/bevakning/bygglov.py  läser stadens anslagstavla
+       └─ portal/bevakning/bygglov.json   bygglovsärenden de senaste två åren (till appen)
   └─ scripts/bevakning/skicka.py  mejlar nya händelser inom vald radie
        └─ bevakning/skickat.json            vad som redan skickats (bara kontrollsummor)
   └─ committar ändrade filer till repot
@@ -28,7 +30,17 @@ Databasen är inte dokumenterad som öppen datatjänst, men den är öppen utan 
 
 Cirka 5 procent av planarbetena saknar koordinat hos staden. För dem letas gatunamnet i projektets namn upp i adressregistret ("… vid Karl Johansgatan 130"). De märks "cirka" i portalen.
 
-**Bygglov ingår inte.** Göteborg publicerar inte beviljade bygglov som öppna data, och Post- och Inrikes Tidningar har inget öppet API.
+## Bygglov
+
+Bygglov finns inte som öppna data. Staden kungör dem på sin [digitala anslagstavla](https://goteborg.se/wps/portal/start/kommun-och-politik/goteborgs-stads-anslagstavla), och Martin godkände 2026-12-28 att de två sidorna läses en gång per dag: ansökningar på grannehörande och beslut om lov och förhandsbesked.
+
+- Staden tar ned anslagen efter ungefär fem veckor. Skriptet sparar dem i två år, så historiken växer från slutet av november 2026.
+- Läget kommer från adressen i anslaget, annars från adresser med samma fastighetsbeteckning. Första dagen saknade 20 av 252 anslag läge, främst nya fastigheter utan adress. De sparas men visas inte.
+- Bara uppgifter om ärendet sparas (diarienummer, åtgärd, fastighet, adress, beslut och datum).
+- Om sidan ändras så att anslagen inte går att tolka avbryts skriptet utan att skriva över filen, och arbetsflödet blir rött.
+- Appen visar ärenden inom 500 m under Planer i området. De ingår inte i mejlen eller notiserna.
+
+Tester: `python3 -m unittest discover -s scripts/bevakning`
 
 ## Sätta igång mejlen
 
@@ -62,4 +74,4 @@ I GitHub kan arbetsflödet **Bevakning** köras för hand (Actions › Bevakning
 ## Nästa steg
 
 - Självanmälan i portalen, med bekräftelse och avanmälan via länk. Kräver en liten backend.
-- Bygglov, om staden eller PoIT öppnar en källa.
+- Bygglov i mejl och notiser, och i fler kommuner. Borås, Gävle, Helsingborg och Partille har också digitala anslagstavlor.

@@ -255,6 +255,26 @@ enum Parse {
         let phases = (d["faser"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
         return PlanWorkData(updated: str(d["uppdaterad"]), phases: phases, items: items)
     }
+
+    // MARK: Bygglov
+
+    /// Ärenden utan läge (x och y är null) hoppas över.
+    static func permits(_ data: Data) throws -> PermitData {
+        guard let d = try json(data) as? [String: Any], let kol = d["kol"] as? [String] else { throw DataError.format("bygglov.json") }
+        let c = Dictionary(uniqueKeysWithValues: kol.enumerated().map { ($1, $0) })
+        func v(_ r: [Any], _ k: String) -> Any? { c[k].flatMap { at(r, $0) } }
+        let items: [Permit] = (d["b"] as? [Any] ?? []).compactMap { any in
+            guard let r = any as? [Any], let dnr = str(v(r, "dnr")), let upp = str(v(r, "upp")),
+                  let e = double(v(r, "x")), let n = double(v(r, "y")) else { return nil }
+            return Permit(dnr: dnr, isApplication: str(v(r, "status")) == "ansokan", atgard: str(v(r, "atgard")) ?? "",
+                          fastighet: str(v(r, "fastighet")) ?? "", adress: str(v(r, "adress")) ?? "", e: e, n: n,
+                          ungefar: v(r, "ungefar") as? Bool ?? false, beslut: str(v(r, "beslut")), datum: str(v(r, "datum")),
+                          svar: str(v(r, "svar")), upp: upp, ner: str(v(r, "ner")))
+        }
+        let links = d["lankar"] as? [String: Any] ?? [:]
+        func link(_ k: String) -> URL? { str(links[k]).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil } }
+        return PermitData(updated: str(d["uppdaterad"]), applicationsURL: link("ansokan"), decisionsURL: link("beslut"), items: items)
+    }
 }
 
 enum DataError: LocalizedError {

@@ -1,6 +1,6 @@
 name: Bevakning
 
-# Hämtar läget för planarbete och gällande planer i Göteborg varje morgon, sparar nya
+# Hämtar läget för planarbete, gällande planer och bygglov i Göteborg varje morgon, sparar nya
 # händelser i portalen och mejlar dem som bevakar en adress i närheten.
 on:
   schedule:
@@ -33,6 +33,12 @@ jobs:
 
       - name: Hämta läget och hitta nya händelser
         run: python3 scripts/bevakning/hamta.py
+
+      # Ett fel här ska inte stoppa resten. Jobbet blir ändå rött i sista steget.
+      - name: Hämta bygglov från stadens anslagstavla
+        id: bygglov
+        continue-on-error: true
+        run: python3 scripts/bevakning/bygglov.py
 
       - name: Skicka mejl till bevakade adresser
         env:
@@ -72,3 +78,9 @@ jobs:
           gh workflow run pages.yml --ref main
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Bygglov kunde inte hämtas
+        if: ${{ !cancelled() && steps.bygglov.outcome == 'failure' }}
+        run: |
+          echo "::error::Bygglov hämtades inte. Se steget ovan. Staden kan ha ändrat anslagstavlan."
+          exit 1

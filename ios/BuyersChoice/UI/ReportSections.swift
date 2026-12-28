@@ -387,6 +387,8 @@ struct AreaSection: View {
                 SourceText("Stapeln visar skedet: tidigt skede, samråd, granskning, antagande, laga kraft och byggande. Avstånd fågelvägen till projektets mittpunkt. Källa: Göteborgs Stad, databasen för plan- och byggprojekt.\(pw.updated.map { " Uppgifterna hämtades \($0)." } ?? "")")
             }
 
+            if K.visarBygglov { PermitList(model: model).id("bygglov") }
+
             if !K.has(.planarbete), !work.isEmpty { Text("Planerat i \(K.namn)").font(BCFont.serif(20)).padding(.top, 4) }
             if K.has(.op) { Text("Utpekat i översiktsplanen").font(BCFont.serif(20)).padding(.top, 4) }
             if let data = model.future, data.features.isEmpty, !K.has(.op) {
@@ -420,6 +422,94 @@ struct AreaSection: View {
                     if let u = K.plansida ?? (K.ngp ? K.karta : nil) { Link(destination: u) { Label("Allt pågående planarbete hos kommunen", systemImage: "arrow.up.right.square") }.buttonStyle(PillButtonStyle()) }
                 }
             }
+        }
+    }
+}
+
+/// Bygglov inom 500 meter, ur stadens anslagstavla.
+struct PermitList: View {
+    let model: ReportModel
+    @State private var all = false
+    private static let limit = 6
+
+    var body: some View {
+        let items = model.permitItems()
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Bygglov i närheten").font(BCFont.serif(20)).padding(.top, 4)
+            if let data = model.permits {
+                let since = PermitItem.date(data.since).map { " sedan \($0)" } ?? ""
+                if items.isEmpty {
+                    Notice(text: "Appen har inte hittat något bygglovsärende inom 500 m från adressen\(since).")
+                } else {
+                    Card(padding: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(items.prefix(all ? items.count : PermitList.limit).enumerated()), id: \.element.id) { i, x in
+                                if i > 0 { Hairline() }
+                                PermitRow(item: x, data: data)
+                            }
+                        }
+                    }
+                    if items.count > PermitList.limit {
+                        Button(all ? "Visa färre" : "Visa alla \(items.count)") {
+                            withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                        }
+                        .buttonStyle(PillButtonStyle())
+                    }
+                }
+                SourceText("Ansökningar som grannar får yttra sig om och beslut om lov, inom 500 m och kungjorda\(since). Äldre bygglov finns hos Stadsbyggnadsförvaltningen. Några ärenden saknas eftersom staden inte anger någon adress som går att placera på kartan. Källa: Göteborgs Stads digitala anslagstavla.\(data.updated.map { " Uppgifterna hämtades \($0)." } ?? "")")
+            } else if model.loading {
+                Card { ProgressView().frame(maxWidth: .infinity) }
+            } else {
+                Notice(text: "Uppgifterna om bygglov kunde inte hämtas.")
+            }
+        }
+    }
+}
+
+struct PermitRow: View {
+    let item: PermitItem
+    let data: PermitData
+    var compact = false
+    @State private var open = false
+
+    var body: some View {
+        let p = item.permit
+        let until = item.openUntil()
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.easeOut(duration: 0.2)) { open.toggle() } } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(p.atgard).font(BCFont.semibold(15)).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                        Spacer()
+                        Text(item.distanceText).font(BCFont.small).foregroundStyle(Theme.muted)
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint).rotationEffect(.degrees(open ? 180 : 0))
+                    }
+                    Text("\(item.place) · \(item.statusText)").font(BCFont.small).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                VStack(alignment: .leading, spacing: 8) {
+                    detail("Fastighet", p.fastighet)
+                    if let b = p.beslut { detail("Beslut", b) }
+                    if let until { detail("Synpunkter", "Berörda grannar kan lämna synpunkter till och med \(until).") }
+                    detail("Diarienummer", "\(p.dnr). Uppge numret till Stadsbyggnadsförvaltningen för att få se handlingarna.")
+                    if p.ungefar { detail("Läge", "Ungefärligt, mitten av fastighetens adresser.") }
+                    if item.isPosted(), let u = p.isApplication ? data.applicationsURL : data.decisionsURL {
+                        Link(destination: u) { Label("Stadens anslagstavla", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+        .padding(compact ? 0 : 16)
+    }
+
+    private func detail(_ k: String, _ v: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(k).font(BCFont.caption).foregroundStyle(Theme.muted)
+            Text(v).font(BCFont.body(15)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -696,7 +786,7 @@ struct QuestionsSection: View {
         let form = user.form(a.key)
         let notes = user.viewing(a.key).notes.count
         let qs = Question.build(address: a, store: store, plans: plans, meta: model.meta, row: model.row,
-                                future: model.futureItems(K), work: model.workItems(), form: form, brf: user.brf(a.key))
+                                future: model.futureItems(K), work: model.workItems(), permits: model.permitItems(), form: form, brf: user.brf(a.key))
         let done = qs.filter { user.isChecked(a.key, $0.id) }.count
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Frågor till visningen", lead: "En checklista att ta med, utifrån planerna, miljön och området. Bocka av när du har fått svar. Det sparas bara i telefonen.")
@@ -772,6 +862,7 @@ struct SourcesSection: View {
             ("Gällande planer", "Göteborgs Stad, stadsbyggnadskontoret (planer-v3), med länk till varje plans PDF", "2026-11-25"),
             ("Hållplatser och linjer", "Västtrafik via Trafikkontorets öppna geodata", "2026-11-27"),
             ("Pågående planarbeten", "Göteborgs Stad, databasen för plan- och byggprojekt (planobygg)", "Varje morgon"),
+            ("Bygglov", "Göteborgs Stads digitala anslagstavla, kungörelser om lov och förhandsbesked", "Varje morgon"),
             ("Skolor", "Skolverkets skolenhetsregister", "2026-11-25"),
             ("Förskolor", "Göteborgs Stad, Hitta förskolor", "2026-11-25"),
             ("Fastighetsbeteckning och area", "Göteborgs Stad, fastighetskartan (sbf-extern-fastighetsgrans-v1)", "2026-11-25"),

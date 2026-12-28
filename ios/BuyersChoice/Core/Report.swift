@@ -209,7 +209,7 @@ struct Question: Identifiable {
 
     @MainActor
     static func build(address a: Address, store: DataStore, plans pl: [PlanInfo], meta m: EnvMeta?, row r: EnvRow?,
-                      future: [FutureItem], work: [PlanWorkItem], form: Boendeform? = nil, brf: BrfReport? = nil) -> [Question] {
+                      future: [FutureItem], work: [PlanWorkItem], permits: [PermitItem] = [], form: Boendeform? = nil, brf: BrfReport? = nil) -> [Question] {
         var Q: [Question] = []
         let K = store.kommun(a)
         let main = pl.first { $0.group == .plan }
@@ -284,6 +284,7 @@ struct Question: Identifiable {
         if let g = r?.farligtGods, g <= 150 {
             Q.append(.init(id: "fg", text: "Vad transporteras på den närliggande leden för farligt gods?", detail: "Avstånd: \(Txt.dist(g))."))
         }
+        if let q = PermitItem.question(permits) { Q.append(q) }
         for (i, x) in work.filter({ $0.m <= 1000 && !$0.isBuilding && !$0.isDecided }).prefix(2).enumerated() {
             let sy = x.synpunkter()
             let fas = (PlanWorkItem.short[x.work.fas] ?? "okänt skede").lowercased()

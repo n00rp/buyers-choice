@@ -70,4 +70,6 @@ shot 27-restid 14 -uiOpen "Linnégatan 20" -uiSection restid -uiRestid 1
 shot 28-sol 14 -uiOpen "Linnégatan 20" -uiSection sol -uiSol 225
 shot 29-visning 10 -uiOpen "Linnégatan 20" -uiSection fragor -uiForm bostadsratt -uiVisning 1
 shot 30-jamfor 14 -uiCompare "Linnégatan 20|Eriksbergstorget 1|Partille:Hagevägen 3"
+shot 32-bygglov 12 -uiOpen "Linnégatan 20" -uiSection bygglov
+shot 33-karta-bygglov 14 -uiOpen "Linnégatan 20" -uiMap bygglov
 shot 31-sparade 8 -uiTab saved -bc-saved '("Linnégatan 20", "Eriksbergstorget 1")'

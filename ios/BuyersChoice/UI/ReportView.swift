@@ -8,6 +8,7 @@ final class ReportModel {
     var row: EnvRow?
     var future: FutureData?
     var work: PlanWorkData?
+    var permits: PermitData?
     var layers: [Layer] = []
     var loading = true
     var failed = false
@@ -21,11 +22,13 @@ final class ReportModel {
         let e = try? await store.env(for: address)
         let f = try? await store.future(for: address)
         let pw: PlanWorkData? = store.kommun(address).visarPlanarbete ? await store.planWork() : nil
+        let bl: PermitData? = store.kommun(address).visarBygglov ? await store.permits() : nil
         let ly = await store.layers(for: address)
         meta = e?.0
         row = e?.1
         future = f
         work = pw
+        permits = bl
         layers = ly
         failed = e == nil
         loading = false
@@ -37,6 +40,8 @@ final class ReportModel {
     }
 
     func workItems() -> [PlanWorkItem] { PlanWorkItem.near(address, data: work) }
+
+    func permitItems() -> [PermitItem] { PermitItem.near(address, fastighet: row?.fastighet, data: permits) }
 
     /// Lagren som texter, grupperade som i rapporten (t.ex. "Vatten och mark").
     func layerFacts() -> [(grupp: String, facts: [LayerFact])] {
