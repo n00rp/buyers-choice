@@ -35,13 +35,14 @@ struct BuyersChoiceApp: App {
                 .tint(Theme.accent)
                 .task { await store.load() }
                 .onChange(of: phase) { _, p in
-                    if p == .active { Task { await PlanWatch.check() } }
+                    if p == .active { Task { await PlanWatch.check(); await PoliceWatch.check() } }
                     if p == .background { PlanWatch.schedule() }
                 }
         }
         .backgroundTask(.appRefresh(PlanWatch.taskID)) {
             PlanWatch.schedule()
             await PlanWatch.check()
+            await PoliceWatch.check()
         }
     }
 }

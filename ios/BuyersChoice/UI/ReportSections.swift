@@ -863,6 +863,7 @@ struct SourcesSection: View {
             ("Hållplatser och linjer", "Västtrafik via Trafikkontorets öppna geodata", "2026-11-27"),
             ("Pågående planarbeten", "Göteborgs Stad, databasen för plan- och byggprojekt (planobygg)", "Varje morgon"),
             ("Bygglov", "Göteborgs Stads digitala anslagstavla, kungörelser om lov och förhandsbesked", "Varje morgon"),
+            ("Polisens händelser", "Polisen, API över polisens händelser. Platsen är utläst ur texten", "Fyra gånger per dag"),
             ("Skolor", "Skolverkets skolenhetsregister", "2026-11-25"),
             ("Förskolor", "Göteborgs Stad, Hitta förskolor", "2026-11-25"),
             ("Fastighetsbeteckning och area", "Göteborgs Stad, fastighetskartan (sbf-extern-fastighetsgrans-v1)", "2026-11-25"),

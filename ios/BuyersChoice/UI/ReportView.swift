@@ -9,6 +9,7 @@ final class ReportModel {
     var future: FutureData?
     var work: PlanWorkData?
     var permits: PermitData?
+    var police: PoliceData?
     var layers: [Layer] = []
     var loading = true
     var failed = false
@@ -23,12 +24,14 @@ final class ReportModel {
         let f = try? await store.future(for: address)
         let pw: PlanWorkData? = store.kommun(address).visarPlanarbete ? await store.planWork() : nil
         let bl: PermitData? = store.kommun(address).visarBygglov ? await store.permits() : nil
+        let po: PoliceData? = store.kommun(address).visarPolis ? await store.police() : nil
         let ly = await store.layers(for: address)
         meta = e?.0
         row = e?.1
         future = f
         work = pw
         permits = bl
+        police = po
         layers = ly
         failed = e == nil
         loading = false
@@ -59,7 +62,7 @@ final class ReportModel {
 }
 
 enum ReportSection: String, CaseIterable, Identifiable {
-    case oversikt, fastighet, forening, kostnad, miljo, omradet, service, restid, sol, fragor, kallor
+    case oversikt, fastighet, forening, kostnad, miljo, omradet, polis, service, restid, sol, fragor, kallor
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -69,6 +72,7 @@ enum ReportSection: String, CaseIterable, Identifiable {
         case .kostnad: return "Boendekostnad"
         case .miljo: return "Miljö och risk"
         case .omradet: return "Planer i området"
+        case .polis: return "Polisens händelser"
         case .service: return "Närservice"
         case .restid: return "Restider"
         case .sol: return "Solläge"
@@ -159,6 +163,10 @@ struct ReportView: View {
                         .id(ReportSection.miljo)
                     AreaSection(model: model)
                         .id(ReportSection.omradet)
+                    if K.visarPolis {
+                        PoliceSection(model: model)
+                            .id(ReportSection.polis)
+                    }
                     ServiceSection(address: a)
                         .id(ReportSection.service)
                     TravelSection(address: a)
@@ -241,6 +249,7 @@ struct ReportView: View {
         ReportSection.allCases.filter { s in
             switch s {
             case .forening: return showsBrf(a)
+            case .polis: return store.kommun(a).visarPolis
             case .kostnad: return user.form(a.key) != .hyresratt
             default: return true
             }

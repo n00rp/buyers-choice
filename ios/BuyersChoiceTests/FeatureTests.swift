@@ -126,6 +126,52 @@ final class PlanWatchTests: XCTestCase {
     }
 }
 
+final class PoliceTests: XCTestCase {
+    private let json = #"""
+    {"uppdaterad":"2026-12-28","kol":["id","typ","tid","plats","x","y","r","lank"],"h":[
+     [5,"Brand","2026-12-28T11:11","Provgatan",1300,1400,50,"https://polisen.se/5"],
+     [4,"Rån, försök","2026-12-27T06:58","Testby",1000,2400,1500,"https://polisen.se/4"],
+     [3,"Trafikolycka","2026-12-26T10:00","Provgatan",1300,1400,50,"https://polisen.se/3"],
+     [2,"Stöld","2026-12-01T10:00","Provgatan",1300,1400,50,"http://polisen.se/2"],
+     [1,"Stöld","2026-12-27T10:00","Bortom",9000,9000,50,"https://polisen.se/1"],
+     [0,"Brand","2026-12-27T10:00",null,null,null,null,"https://polisen.se/0"]]}
+    """#
+    private let a = WatchedAddress(key: "A 1", label: "A 1", e: 1000, n: 1000)
+    private let today = Txt.ymd("20261228")!
+
+    func testNear() throws {
+        let d = try Parse.police(Data(json.utf8))
+        XCTAssertEqual(d.items.count, 5)
+        XCTAssertEqual(d.unplaced, 1)
+        XCTAssertEqual(d.since, "2026-12-01")
+        XCTAssertNil(d.items[3].url)
+        let address = Address(id: 0, label: "A 1", street: 0, kommun: 0, local: 0, nr: "1", e: 1000, n: 1000, plans: [])
+        let x = PoliceItem.near(address, data: d)
+        XCTAssertEqual(x.map(\.id), [5, 4, 3, 2])
+        XCTAssertEqual(x[0].distanceText, "ca 500 m")
+        XCTAssertEqual(x[1].distanceText, "I området")
+        XCTAssertEqual(x[0].event.timeText, "28 december 2026 kl. 11.11")
+        XCTAssertTrue(PoliceItem.near(address, data: nil).isEmpty)
+    }
+
+    func testHitsSkipTrafficOldAndSeen() throws {
+        let ev = try Parse.police(Data(json.utf8)).items
+        XCTAssertEqual(PoliceWatch.hits(ev, near: [a], seen: [], today: today).map(\.event.id), [5, 4])
+        XCTAssertEqual(PoliceWatch.hits(ev, near: [a], seen: [5], today: today).map(\.event.id), [4])
+        XCTAssertTrue(PoliceWatch.hits(ev, near: [], seen: [], today: today).isEmpty)
+    }
+
+    func testMessages() throws {
+        let ev = try Parse.police(Data(json.utf8)).items
+        let one = PoliceWatch.messages(PoliceWatch.hits(ev, near: [a], seen: [4], today: today))
+        XCTAssertEqual(one[0].title, "Polisen: Brand, Provgatan")
+        XCTAssertEqual(one[0].body, "Nära A 1, 28 december 2026 kl. 11.11.")
+        let two = PoliceWatch.messages(PoliceWatch.hits(ev, near: [a], seen: [], today: today))
+        XCTAssertEqual(two[0].title, "2 polishändelser nära A 1")
+        XCTAssertEqual(two[0].body, "Brand, Provgatan. Rån, försök, Testby.")
+    }
+}
+
 final class ViewingTests: XCTestCase {
     func testSummary() {
         let q = [Question(id: "a", text: "Fråga ett?", detail: ""), Question(id: "b", text: "Fråga två?", detail: "")]

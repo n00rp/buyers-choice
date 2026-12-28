@@ -140,11 +140,12 @@ struct CompareView: View {
     }
 }
 
-/// Reglaget för notiser om planer nära sparade adresser.
+/// Reglagen för notiser om planer och polisens händelser nära sparade adresser.
 struct WatchCard: View {
     @Environment(DataStore.self) private var store
     @Environment(UserStore.self) private var user
     @State private var on = PlanWatch.isOn
+    @State private var police = PoliceWatch.isOn
     @State private var denied = false
 
     var body: some View {
@@ -155,11 +156,18 @@ struct WatchCard: View {
             .tint(Theme.accent)
             Text("Få veta när ett planarbete startar, byter skede eller öppnar för synpunkter inom 1 km från en sparad adress. Finns för adresser i Göteborg och Partille.")
                 .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Hairline().padding(.vertical, 6)
+            Toggle(isOn: Binding(get: { police }, set: { changePolice($0) })) {
+                Text("Notiser om polisens händelser").font(BCFont.semibold(16)).foregroundStyle(Theme.text)
+            }
+            .tint(Theme.accent)
+            Text("Få veta när polisen har publicerat en händelse inom 1 km från en sparad adress, eller i samma stadsdel. Finns för Göteborg. Olyckor och trafikärenden ger ingen notis, och händelser där polisen inte nämner någon plats kommer inte med.")
+                .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if denied {
                 Text("Notiser är avstängda för Buyers Choice.").font(BCFont.small).foregroundStyle(Theme.text)
                 if let u = URL(string: UIApplication.openNotificationSettingsURLString) { Link("Öppna Inställningar", destination: u).font(BCFont.semibold(14)) }
             }
-            SourceText("Källa: Göteborgs Stads databas för plan- och byggprojekt, som läses varje morgon. Telefonen kontrollerar själv dina sparade adresser, oftast någon gång per dygn. iOS avgör när, och öppnar du sällan appen kan det dröja längre.")
+            SourceText("Källa: Göteborgs Stads databas för plan- och byggprojekt, som läses varje morgon, och Polisens öppna data, som läses fyra gånger per dag. Telefonen kontrollerar själv dina sparade adresser, oftast någon gång per dygn. iOS avgör när, och öppnar du sällan appen kan det dröja längre.")
         }
     }
 
@@ -170,6 +178,16 @@ struct WatchCard: View {
         Task {
             PlanWatch.watched = user.watched(store)
             if !(await PlanWatch.turnOn()) { on = false; denied = true }
+        }
+    }
+
+    private func changePolice(_ v: Bool) {
+        police = v
+        denied = false
+        guard v else { PoliceWatch.turnOff(); return }
+        Task {
+            PlanWatch.watched = user.watched(store)
+            if !(await PoliceWatch.turnOn()) { police = false; denied = true }
         }
     }
 }

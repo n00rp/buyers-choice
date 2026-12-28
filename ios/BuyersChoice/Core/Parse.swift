@@ -275,6 +275,21 @@ enum Parse {
         func link(_ k: String) -> URL? { str(links[k]).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil } }
         return PermitData(updated: str(d["uppdaterad"]), applicationsURL: link("ansokan"), decisionsURL: link("beslut"), items: items)
     }
+
+    // MARK: Polisens händelser
+
+    static func police(_ data: Data) throws -> PoliceData {
+        guard let d = try json(data) as? [String: Any], let kol = d["kol"] as? [String], let rows = d["h"] as? [Any] else { throw DataError.format("polis.json") }
+        let c = Dictionary(uniqueKeysWithValues: kol.enumerated().map { ($1, $0) })
+        func v(_ r: [Any], _ k: String) -> Any? { c[k].flatMap { at(r, $0) } }
+        let items: [PoliceEvent] = rows.compactMap { any in
+            guard let r = any as? [Any], let id = int(v(r, "id")), let typ = str(v(r, "typ")), let tid = str(v(r, "tid")),
+                  let plats = str(v(r, "plats")), let e = double(v(r, "x")), let n = double(v(r, "y")) else { return nil }
+            let url = str(v(r, "lank")).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+            return PoliceEvent(id: id, typ: typ, tid: tid, plats: plats, e: e, n: n, r: double(v(r, "r")) ?? 0, url: url)
+        }
+        return PoliceData(updated: str(d["uppdaterad"]), items: items, unplaced: rows.count - items.count)
+    }
 }
 
 enum DataError: LocalizedError {

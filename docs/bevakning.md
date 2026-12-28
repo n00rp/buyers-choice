@@ -15,6 +15,11 @@ GitHub Actions, varje morgon 06.30
   └─ scripts/bevakning/skicka.py  mejlar nya händelser inom vald radie
        └─ bevakning/skickat.json            vad som redan skickats (bara kontrollsummor)
   └─ committar ändrade filer till repot
+
+GitHub Actions, fyra gånger per dag
+  └─ scripts/bevakning/polis.py  hämtar polisens händelser i Göteborg
+       └─ portal/bevakning/polis.json     händelser det senaste året (till appen)
+  └─ committar ändrade filer till repot
 ```
 
 Portalen har inget eget serverstöd. Under **Inför köpet › Bevakning** visas pågående planarbete och händelser runt adressen. Knappen **Bevaka adressen** sparar adressen i webbläsaren, och nya händelser markeras nästa gång köparen öppnar sidan.
@@ -39,6 +44,16 @@ Bygglov finns inte som öppna data. Staden kungör dem på sin [digitala anslags
 - Bara uppgifter om ärendet sparas (diarienummer, åtgärd, fastighet, adress, beslut och datum).
 - Om sidan ändras så att anslagen inte går att tolka avbryts skriptet utan att skriva över filen, och arbetsflödet blir rött.
 - Appen visar ärenden inom 500 m under Planer i området. De ingår inte i mejlen eller notiserna.
+
+## Polisens händelser
+
+`scripts/bevakning/polis.py` körs fyra gånger per dag av arbetsflödet **Polishändelser** och skriver `portal/bevakning/polis.json`. Källan är [polisens öppna API](https://polisen.se/om-polisen/om-webbplatsen/oppna-data/api-over-polisens-handelser/). Martin valde 2026-12-28 att bygga detta för Göteborg.
+
+- API:et anger bara länets mittpunkt. Platsen läses ut ur texten och slås upp bland gator, hållplatser och trakter som portalen redan har. Vid starten fick 84 av 130 händelser en plats. Namn som saknas läggs till i `ALIAS` i skriptet.
+- Polisens text sparas inte, bara typ, tid, plats och länk. Polisen vill bli kontaktad innan texter återanvänds.
+- Försvunna personer, sammanfattningar och meddelanden från presstjänsten tas inte med. Händelser sparas i ett år.
+- Appen visar händelser inom 1 km eller i samma stadsdel, och kan ge en notis för sparade adresser (`Police.swift`). Olyckor och trafikärenden ger ingen notis.
+- Händelserna är ett urval och ingen brottsstatistik. Det står i appen.
 
 Tester: `python3 -m unittest discover -s scripts/bevakning`
 
