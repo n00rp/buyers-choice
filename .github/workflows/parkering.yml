@@ -23,7 +23,7 @@ jobs:
           K = os.environ.get("GBG_APPID", "").strip()
           print("nyckel finns:", bool(K))
           for op in ("CleaningZones", "ResidentialParkings", "PublicTollParkings", "PublicTimeParkings", "PrivateTollParkings"):
-              u = "https://data.stadsmiljo.goteborg.se/parkingservice/api/v2.3/" + op
+              u = "https://data.stadsmiljo.goteborg.se/parkingservice/api/v2.3/" + op + "?latitude=57.7&longitude=11.95&radius=40000"
               try:
                   with urllib.request.urlopen(urllib.request.Request(u, headers={"Ocp-Apim-Subscription-Key": K, "Accept": "application/json", "User-Agent": "BuyersChoice/1.0"}), timeout=90) as r:
                       b = r.read()
