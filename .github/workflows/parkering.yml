@@ -1,0 +1,42 @@
+name: Parkering
+
+# Tillfälligt prov: visar hur svaren från stadens parkeringstjänst ser ut.
+on:
+  push:
+    branches: [claude/project-thread-5a7tum]
+    paths: [".github/workflows/parkering.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  prov:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Prova
+        env:
+          GBG_APPID: ${{ secrets.GBG_APPID }}
+        run: |
+          python3 - <<'P'
+          import collections, json, os, urllib.request, urllib.error
+          K = os.environ.get("GBG_APPID", "").strip()
+          print("nyckel finns:", bool(K))
+          for op in ("CleaningZones", "ResidentialParkings", "PublicTollParkings", "PublicTimeParkings", "PrivateTollParkings"):
+              u = "https://data.stadsmiljo.goteborg.se/parkingservice/api/v2.3/" + op
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers={"Ocp-Apim-Subscription-Key": K, "Accept": "application/json", "User-Agent": "BuyersChoice/1.0"}), timeout=90) as r:
+                      b = r.read()
+              except urllib.error.HTTPError as e:
+                  print(op, e.code, e.read()[:300]); continue
+              d = json.loads(b)
+              print("=====", op, len(b), type(d).__name__, len(d))
+              if isinstance(d, dict): print(list(d)[:10]); d = next(v for v in d.values() if isinstance(v, list))
+              keys = collections.Counter(k for x in d for k, v in x.items() if v not in (None, ""))
+              print(dict(keys))
+              for x in d[:: max(1, len(d) // 6)][:7]: print(json.dumps(x, ensure_ascii=False)[:900])
+              for k in keys:
+                  c = collections.Counter(str(x.get(k))[:140] for x in d)
+                  if len(c) <= 400 and k.lower() not in ("wkt", "id"): print("--", k, len(c), c.most_common(25))
+              print("-- wkt", collections.Counter(str(x.get("wkt") or x.get("WKT") or "")[:12] for x in d))
+          P
