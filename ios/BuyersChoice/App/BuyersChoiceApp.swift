@@ -35,7 +35,7 @@ struct BuyersChoiceApp: App {
                 .tint(Theme.accent)
                 .task { await store.load() }
                 .onChange(of: phase) { _, p in
-                    if p == .active { Task { await PlanWatch.check(); await PoliceWatch.check() } }
+                    if p == .active { Task { await PlanWatch.check(); await PoliceWatch.check(); await CleaningWatch.check() } }
                     if p == .background { PlanWatch.schedule() }
                 }
         }
@@ -43,6 +43,7 @@ struct BuyersChoiceApp: App {
             PlanWatch.schedule()
             await PlanWatch.check()
             await PoliceWatch.check()
+            await CleaningWatch.check()
         }
     }
 }

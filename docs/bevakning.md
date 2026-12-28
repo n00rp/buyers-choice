@@ -57,6 +57,16 @@ Bygglov finns inte som öppna data. Staden kungör dem på sin [digitala anslags
 
 Tester: `python3 -m unittest discover -s scripts/bevakning`
 
+## Parkering och städdagar
+
+`scripts/bevakning/parkering.py` körs varje natt av arbetsflödet **Parkering** och skriver `portal/bevakning/parkering.json`. Källan är Göteborgs Stads öppna tjänst [Parkeringsplatser](https://data-portal.stadsmiljo.goteborg.se/product#product=parkeringsplatser) (CC0). Den kräver en gratis nyckel, som ligger i hemligheten `GBG_APPID`.
+
+- Tjänsten svarar 404 utan `latitude`, `longitude` och `radius`.
+- Städtiderna är text ("tisdagar klockan 09.00 - 12.00 udda veckor"). Skriptet gör om dem till regler som appen räknar datum från. Text som inte går att tolka visas som den är, utan påminnelse. Veckonumren följer ISO 8601.
+- Tjänstens egna datum (`currentPeriodStart`) används inte. De är svensk tid men märkta som UTC.
+- Zonens bokstav är området och siffran taxan. Ett n betyder parkering för boende på natten.
+- Appen (`Parking.swift`) visar allt inom 400 m och påminner kl. 18 dagen före. Påminnelserna schemaläggs i telefonen. Om staden ändrar en tid tas påminnelsen bort och användaren får en notis.
+
 ## Sätta igång mejlen
 
 Mejlen skickas med vanlig SMTP. Lägg in följande under **Settings › Secrets and variables › Actions** i repot:

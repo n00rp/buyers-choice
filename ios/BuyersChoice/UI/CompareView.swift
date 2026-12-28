@@ -163,6 +163,8 @@ struct WatchCard: View {
             .tint(Theme.accent)
             Text("Få veta när polisen har publicerat en händelse inom 1 km från en sparad adress, eller i samma stadsdel. Finns för Göteborg. Olyckor och trafikärenden ger ingen notis, och händelser där polisen inte nämner någon plats kommer inte med.")
                 .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Hairline().padding(.vertical, 6)
+            CleaningReminderList()
             if denied {
                 Text("Notiser är avstängda för Buyers Choice.").font(BCFont.small).foregroundStyle(Theme.text)
                 if let u = URL(string: UIApplication.openNotificationSettingsURLString) { Link("Öppna Inställningar", destination: u).font(BCFont.semibold(14)) }

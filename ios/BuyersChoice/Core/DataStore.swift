@@ -81,6 +81,7 @@ final class DataStore {
     @ObservationIgnored private var planWorkCache: PlanWorkData?
     @ObservationIgnored private var permitCache: PermitData?
     @ObservationIgnored private var policeCache: PoliceData?
+    @ObservationIgnored private var parkingCache: ParkingData?
     @ObservationIgnored private var komTasks: [Int: Task<Void, Error>] = [:]
     @ObservationIgnored private var sokCache: [String: [LazyStreet]] = [:]
 
@@ -372,6 +373,15 @@ final class DataStore {
         if let p = policeCache { return p }
         guard let d = try? await Remote.shared.data("bevakning/polis.json"), let p = try? Parse.police(d) else { return nil }
         policeCache = p
+        return p
+    }
+
+    /// Parkeringar och städtider i Göteborg.
+    func parking() async -> ParkingData? {
+        if let p = parkingCache { return p }
+        guard let d = try? await Remote.shared.data("bevakning/parkering.json"),
+              let p = try? await Task.detached(operation: { try Parse.parking(d) }).value else { return nil }
+        parkingCache = p
         return p
     }
 }

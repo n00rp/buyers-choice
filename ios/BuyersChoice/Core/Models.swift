@@ -48,6 +48,9 @@ struct Kommun: Identifiable, Hashable {
     /// Polisens händelser placeras med Göteborgs gator och stadsdelar.
     var visarPolis: Bool { id == "goteborg" }
 
+    /// Parkering och städdagar ur stadens parkeringstjänst.
+    var visarParkering: Bool { id == "goteborg" }
+
     /// Om en punkt i kommunens koordinatsystem ligger inom rutan, med marginal i meter.
     func rymmer(e: Double, n: Double, marginal: Double) -> Bool {
         guard ruta.count == 4 else { return false }

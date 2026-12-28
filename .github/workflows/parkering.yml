@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: "40 3 * * *"   # 04.40 svensk vintertid
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-5a7tum]
-    paths: ["scripts/bevakning/parkering.py"]
 
 permissions:
   contents: write
@@ -45,6 +42,6 @@ jobs:
             commit -m "Parkering: läget $(date -u +%Y-%m-%d)"
           for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
           # Pushar gjorda med GITHUB_TOKEN startar inga andra arbetsflöden, så publiceringen startas här.
-          if [ "$GITHUB_REF" = refs/heads/main ]; then gh workflow run pages.yml --ref main; fi
+          gh workflow run pages.yml --ref main
         env:
           GH_TOKEN: ${{ github.token }}

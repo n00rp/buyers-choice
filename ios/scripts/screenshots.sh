@@ -73,4 +73,7 @@ shot 30-jamfor 14 -uiCompare "Linnégatan 20|Eriksbergstorget 1|Partille:Hagevä
 shot 32-bygglov 12 -uiOpen "Linnégatan 20" -uiSection bygglov
 shot 33-karta-bygglov 14 -uiOpen "Linnégatan 20" -uiMap bygglov
 shot 34-polis 12 -uiOpen "Linnégatan 20" -uiSection polis
+shot 35-parkering 12 -uiOpen "Linnégatan 20" -uiSection parkering
+shot 36-staddagar 12 -uiOpen "Linnégatan 20" -uiSection stad
+shot 37-parkeringar 12 -uiOpen "Linnégatan 20" -uiSection parkeringar
 shot 31-sparade 8 -uiTab saved -bc-saved '("Linnégatan 20", "Eriksbergstorget 1")'

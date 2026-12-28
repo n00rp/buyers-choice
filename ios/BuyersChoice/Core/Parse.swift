@@ -290,6 +290,34 @@ enum Parse {
         }
         return PoliceData(updated: str(d["uppdaterad"]), items: items, unplaced: rows.count - items.count)
     }
+
+    // MARK: Parkering
+
+    static func parking(_ data: Data) throws -> ParkingData {
+        guard let d = try json(data) as? [String: Any], let kol = d["kol"] as? [String], let rows = d["p"] as? [Any],
+              let rules = d["regler"] as? [Any], let zones = d["z"] as? [Any] else { throw DataError.format("parkering.json") }
+        let c = Dictionary(uniqueKeysWithValues: kol.enumerated().map { ($1, $0) })
+        func v(_ r: [Any], _ k: String) -> Any? { c[k].flatMap { at(r, $0) } }
+        func lines(_ x: Any?) -> [[Double]] { (x as? [Any] ?? []).map { ($0 as? [Any] ?? []).compactMap { double($0) } } }
+        let cleaning: [ParkingData.Cleaning] = rules.map { any in
+            let r = any as? [Any] ?? []
+            let n = (at(r, 1) as? [Any] ?? []).compactMap { int($0) }
+            let rule = n.count == 6 && (1...7).contains(n[0]) ? CleaningRule(weekday: n[0], start: n[1], end: n[2], weeks: n[3], from: n[4], to: n[5]) : nil
+            return ParkingData.Cleaning(text: str(at(r, 0)) ?? "", rule: rule)
+        }
+        func index(_ x: Any?) -> Int? { int(x).flatMap { cleaning.indices.contains($0) ? $0 : nil } }
+        let spots: [ParkingSpot] = rows.enumerated().compactMap { i, any in
+            guard let r = any as? [Any], let kind = str(v(r, "typ")).flatMap(ParkingSpot.Kind.init(rawValue:)), let name = str(v(r, "namn")) else { return nil }
+            return ParkingSpot(id: i, kind: kind, name: name, spaces: int(v(r, "platser")), zone: str(v(r, "zon")), cost: str(v(r, "kostnad")),
+                               maxTime: str(v(r, "maxtid")), limit: str(v(r, "villkor")), cleaning: index(v(r, "stad")),
+                               other: str(v(r, "ovrigt")), lines: lines(v(r, "lage")))
+        }
+        let z: [ParkingData.Zone] = zones.compactMap { any in
+            guard let r = any as? [Any], let street = str(at(r, 0)), let i = index(at(r, 1)) else { return nil }
+            return ParkingData.Zone(street: street, cleaning: i, lines: lines(at(r, 2)))
+        }
+        return ParkingData(updated: str(d["uppdaterad"]), cleaning: cleaning, zones: z, spots: spots)
+    }
 }
 
 enum DataError: LocalizedError {
