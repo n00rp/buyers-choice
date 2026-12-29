@@ -109,6 +109,12 @@ def goteborg():
     return ut
 
 
+def _hela(g):
+    """Avrundar till hela meter utan att kanter korsar varandra."""
+    import shapely
+    return shapely.set_precision(g, 1.0)
+
+
 def bullerytor(rader, ram):
     """Buller i en ruta: en yta per band, utan små glipor och öar så att formen går att läsa."""
     import shapely
@@ -118,9 +124,11 @@ def bullerytor(rader, ram):
     ut = []
     for (lo, hi), gs in sorted(band.items()):
         delar = []
-        for d in _delar(shapely.union_all(gs).buffer(4, quad_segs=2).buffer(-4, quad_segs=2).simplify(5)):
-            if d.geom_type == 'Polygon' and d.area >= 400:
-                delar.append(shapely.Polygon(d.exterior, [r for r in d.interiors if shapely.Polygon(r).area >= 400]))
+        # Smala halsar och spetsar tas bort, eftersom Apples karta har svårt att fylla sådana ytor.
+        g = shapely.union_all(gs).buffer(5, quad_segs=2).buffer(-8, quad_segs=2).buffer(3, quad_segs=2).simplify(6)
+        for d in _delar(_hela(g)):
+            if d.geom_type == 'Polygon' and d.area >= 800:
+                delar.append(shapely.Polygon(d.exterior, [r for r in d.interiors if shapely.Polygon(r).area >= 800]))
         ut.append((f'över {lo} dBA' if hi >= 100 else f'{lo}–{hi} dBA', '', '', shapely.MultiPolygon(delar)))
     return ut
 
@@ -220,7 +228,7 @@ def _ruta(r):
             rader = bullerytor(rader, ram)
         lager[lid] = []
         for namn, detalj, lank, g in rader:
-            f = former(g if g.geom_type == 'Point' else shapely.clip_by_rect(g, *ram.bounds), e0, n0)
+            f = former(g if g.geom_type == 'Point' else _hela(shapely.make_valid(shapely.clip_by_rect(g, *ram.bounds))), e0, n0)
             if f:
                 lager[lid].append([namn, detalj, lank, f])
     with open(f'{_ut}{i}_{j}.json', 'w', encoding='utf-8') as f:

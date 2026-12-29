@@ -311,8 +311,9 @@ struct ReportMapView: View {
     @Environment(UserStore.self) private var user
     @State private var position: MapCameraPosition = .automatic
     /// Kartans bredd i meter och på skärmen. Avgör hur tätt markeringar slås ihop.
-    @State private var meters: Double
-    @State private var width: Double = 390
+    @State private var camera: Camera
+    /// Skalan i steg. Kartan ritas bara om när den ändras, inte vid varje liten rörelse.
+    @State private var step = 0
     @State private var clusters: [MapCluster] = []
 
     init(model: ReportModel, layers: MapLayers?, interactive: Bool, selected: Binding<String?> = .constant(nil), areas: Binding<[TileShape]> = .constant([]),
@@ -324,12 +325,22 @@ struct ReportMapView: View {
         self._areas = areas
         self._stack = stack
         let d = interactive ? 1400.0 : 1300.0
-        _meters = State(initialValue: d)
+        let cam = Camera(meters: d)
+        _camera = State(initialValue: cam)
+        _step = State(initialValue: cam.step)
         _position = State(initialValue: .region(MKCoordinateRegion(center: model.address.coordinate, latitudinalMeters: d, longitudinalMeters: d)))
     }
 
     private var on: Set<MapLayer> { user.map.on }
-    private var metersPerPoint: Double { meters / max(width, 1) }
+
+    /// Ligger utanför vyns tillstånd, så att ytorna inte ritas om när kartan flyttas.
+    private final class Camera {
+        var meters: Double
+        var width: Double = 390
+        init(meters: Double) { self.meters = meters }
+        var metersPerPoint: Double { meters / max(width, 1) }
+        var step: Int { Int((log2(max(metersPerPoint, 0.01)) * 3).rounded()) }
+    }
 
     var body: some View {
         MapReader { proxy in
@@ -340,20 +351,21 @@ struct ReportMapView: View {
                 }
         }
         .background(GeometryReader { g in
-            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $1 }
+            Color.clear
+                .onAppear { camera.width = g.size.width; step = camera.step }
+                .onChange(of: g.size.width) { camera.width = $1; step = camera.step }
         })
         .onChange(of: ClusterKey(on: on, selected: selected, step: step, count: layers?.markers.count ?? 0), initial: true) { recluster() }
     }
-
-    /// Markeringarna räknas om när skalan har ändrats märkbart, inte vid varje liten rörelse.
-    private var step: Int { Int((log2(max(metersPerPoint, 0.01)) * 3).rounded()) }
 
     private struct ClusterKey: Equatable { let on: Set<MapLayer>; let selected: String?; let step: Int; let count: Int }
 
     private func recluster() {
         guard let layers else { clusters = []; return }
         let shown = layers.markers.filter { on.contains($0.layer) }
-        clusters = MapCluster.build(shown, radius: pow(2, Double(step) / 3) * 30, selected: selected)
+        // Minst så här många punkter mellan två markeringar på skärmen.
+        clusters = MapCluster.build(shown, radius: pow(2, Double(step) / 3) * (interactive ? 46 : 58), selected: selected)
+        Log.write("Karta: \(shown.count) markeringar i \(clusters.count) grupper")
     }
 
     private var map: some View {
@@ -380,7 +392,8 @@ struct ReportMapView: View {
         }
         .onMapCameraChange(frequency: .onEnd) { ctx in
             let r = ctx.region
-            meters = r.span.longitudeDelta * 111_320 * cos(r.center.latitude * .pi / 180)
+            camera.meters = r.span.longitudeDelta * 111_320 * cos(r.center.latitude * .pi / 180)
+            if step != camera.step { step = camera.step }
         }
         .onChange(of: selected) { _, id in select(id) }
     }
@@ -405,7 +418,7 @@ struct ReportMapView: View {
                 .stroke(MapLayer.polis.color.opacity(0.6), style: StrokeStyle(lineWidth: 1.5))
         }
         ForEach(clusters) { c in
-            Annotation(c.markers[0].title, coordinate: layers.coordinate(c.e, c.n), anchor: .center) {
+            Annotation(c.markers[0].title, coordinate: layers.coordinate(c.markers[0].e, c.markers[0].n), anchor: .center) {
                 if c.markers.count == 1 {
                     MarkerBadge(marker: c.markers[0], selected: selected == c.id)
                 } else {
@@ -438,9 +451,9 @@ struct ReportMapView: View {
         guard let id else { return }
         areas = []
         if let c = clusters.first(where: { $0.id == id }), c.markers.count > 1 {
-            if c.spread > 15, meters > 250 {
+            if c.spread > 15, camera.meters > 250 {
                 selected = nil
-                move(to: (c.e, c.n), meters: max(200, min(meters * 0.6, c.spread * 5)), layers)
+                move(to: (c.e, c.n), meters: max(200, min(camera.meters * 0.6, c.spread * 5)), layers)
             } else {
                 stack = c.markers
             }
@@ -448,7 +461,7 @@ struct ReportMapView: View {
         }
         // Flytta kartan så att det valda hamnar ovanför rutan med sammanfattningen.
         if let m = layers.markers.first(where: { $0.id == id }) {
-            let d = min(meters, 1600)
+            let d = min(camera.meters, 1600)
             move(to: (m.e, m.n - d * 0.35), meters: d, layers)
         }
     }
@@ -463,7 +476,7 @@ struct ReportMapView: View {
     private func tapped(_ pt: CGPoint, _ layers: MapLayers, _ proxy: MapProxy) {
         // Tryck på en markering hanteras av kartan själv.
         let near = clusters.contains { c in
-            proxy.convert(layers.coordinate(c.e, c.n), to: .local).map { hypot($0.x - pt.x, $0.y - pt.y) < 22 } ?? false
+            proxy.convert(layers.coordinate(c.markers[0].e, c.markers[0].n), to: .local).map { hypot($0.x - pt.x, $0.y - pt.y) < 22 } ?? false
         }
         if near { return }
         if on.contains(.planerat), let hit = hitShape(at: pt, layers: layers, proxy: proxy) {
@@ -473,7 +486,7 @@ struct ReportMapView: View {
         guard let c = proxy.convert(pt, from: .local) else { return }
         withAnimation(.easeOut(duration: 0.2)) {
             selected = nil
-            areas = layers.tileHits(c, tolerance: metersPerPoint * 14, on: on)
+            areas = layers.tileHits(c, tolerance: camera.metersPerPoint * 14, on: on)
         }
     }
 

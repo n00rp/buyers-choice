@@ -146,7 +146,8 @@ struct ReportView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    ReportMapView(model: model, layers: mapLayers, interactive: false)
+                    // Den lilla kartan ritas inte medan den stora ligger ovanpå.
+                    ReportMapView(model: model, layers: showMap ? nil : mapLayers, interactive: false)
                         .modifier(MapLoader(model: model, layers: $mapLayers))
                         .frame(height: 300)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
