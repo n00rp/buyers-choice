@@ -1,179 +1,367 @@
 import SwiftUI
 import MapKit
 
-/// Det som ritas på kartan runt adressen: närservice och det som planeras.
-struct MapLayers {
-    struct Point: Identifiable {
-        let id: String
-        let name: String
-        let sub: String
-        let m: Int
-        let kind: Place.Kind
-        let coordinate: CLLocationCoordinate2D
+// MARK: - Utseende per lager
+
+extension MapLayer {
+    var color: Color {
+        switch self {
+        case .planerat: return Theme.future
+        case .planarbete: return Theme.ongoing
+        case .bygglov: return Theme.accent
+        case .skola: return Theme.school
+        case .forskola: return Theme.preschool
+        case .butik: return Theme.shop
+        case .hallplats: return Theme.stop
+        case .parkering: return Theme.plan
+        case .boende: return Color(hex: 0x4A6FA5)
+        case .stad: return Color(hex: 0x6B7F2A)
+        case .oversvamning: return Color(hex: 0x2B6CB0)
+        case .skyfall: return Color(hex: 0x3D94B8)
+        case .buller: return Color(hex: 0x6D4C82)
+        case .ebh: return Color(hex: 0x7A5C43)
+        case .strandskydd: return Color(hex: 0x2F8A86)
+        case .ri_kultur: return Color(hex: 0xA0627A)
+        case .polis: return Color(hex: 0x3D4A66)
+        }
     }
+
+    var symbol: String {
+        switch self {
+        case .planerat: return "square.dashed"
+        case .planarbete: return "doc.text.fill"
+        case .bygglov: return "house.fill"
+        case .skola: return "graduationcap.fill"
+        case .forskola: return "teddybear.fill"
+        case .butik: return "cart.fill"
+        case .hallplats: return "bus.fill"
+        case .parkering: return "parkingsign"
+        case .boende: return "car.fill"
+        case .stad: return "calendar"
+        case .oversvamning: return "water.waves"
+        case .skyfall: return "cloud.rain.fill"
+        case .buller: return "speaker.wave.2.fill"
+        case .ebh: return "testtube.2"
+        case .strandskydd: return "beach.umbrella.fill"
+        case .ri_kultur: return "building.columns.fill"
+        case .polis: return "shield.fill"
+        }
+    }
+
+    /// Vit markering med färgad kant, så att det planerade skiljer sig från det som finns.
+    var outlined: Bool { self == .planerat || self == .bygglov }
+
+    func title(_ K: Kommun, _ info: MapInfo?) -> String {
+        switch self {
+        case .planerat: return K.has(.op) ? "Planerat enligt översiktsplanen" : K.lazy ? "Planer och projekt" : "Samhällsbyggnadsprojekt"
+        case .planarbete: return K.has(.planarbete) ? "Planarbete och pågående byggen" : "Planarbete i Göteborg"
+        case .bygglov: return "Bygglov"
+        case .skola: return "Grundskolor"
+        case .forskola: return "Förskolor"
+        case .butik: return "Livsmedelsbutiker"
+        case .hallplats: return "Hållplatser"
+        case .parkering: return "Parkeringar"
+        case .boende: return "Boendeparkering"
+        case .stad: return "Städdagar"
+        case .polis: return "Polisens händelser"
+        default: return info?.layers[rawValue]?.title ?? rawValue
+        }
+    }
+
+    /// Hur långt från adressen lagret visas, eller vad det visar.
+    func about(_ info: MapInfo?) -> String {
+        switch self {
+        case .planerat, .planarbete: return "Inom 1,5 km"
+        case .bygglov: return "Inom 500 m"
+        case .skola, .forskola, .butik, .hallplats: return "Inom 1,1 km"
+        case .parkering: return "Med pris och längsta tid, inom 400 m"
+        case .boende: return "Med område och taxa, inom 400 m"
+        case .stad: return "Gator med städtider, inom 400 m"
+        case .polis: return "Ungefärlig plats, inom 1 km eller i samma stadsdel"
+        default: return info?.layers[rawValue]?.text ?? ""
+        }
+    }
+}
+
+extension MapGroup {
+    var symbol: String {
+        switch self {
+        case .bygge: return "hammer.fill"
+        case .vardag: return "graduationcap.fill"
+        case .parkering: return "parkingsign"
+        case .risk: return "water.waves"
+        case .polis: return "shield.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .bygge: return Theme.future
+        case .vardag: return Theme.school
+        case .parkering: return Theme.plan
+        case .risk: return Color(hex: 0x2B6CB0)
+        case .polis: return Color(hex: 0x3D4A66)
+        }
+    }
+}
+
+// MARK: - Det som ritas
+
+/// Allt som kan visas på kartan runt en adress. Filtret väljer vad som ritas.
+struct MapLayers {
+    /// Något planerat: ytor och linjer ur översiktsplanen eller kommunens projekt.
     struct Shape: Identifiable {
         let id: String
-        let title: String
         let item: FutureItem
         let polygons: [[CLLocationCoordinate2D]]
         let lines: [[CLLocationCoordinate2D]]
-        let points: [CLLocationCoordinate2D]
-
-        /// Ett ställe att sätta en tryckbar markering: mitten av ytan, linjen eller punkten.
-        var anchor: CLLocationCoordinate2D? {
-            if let p = polygons.first, !p.isEmpty {
-                let lat = p.map(\.latitude).reduce(0, +) / Double(p.count)
-                let lon = p.map(\.longitude).reduce(0, +) / Double(p.count)
-                return CLLocationCoordinate2D(latitude: lat, longitude: lon)
-            }
-            if let l = lines.max(by: { $0.count < $1.count }), !l.isEmpty { return l[l.count / 2] }
-            return points.first
-        }
     }
-    /// Pågående planarbete (Göteborgs projektdatabas), som en punkt.
-    struct Work: Identifiable {
-        var id: String { "w:" + item.id }
-        let item: PlanWorkItem
-        let coordinate: CLLocationCoordinate2D
+    struct Stripe: Identifiable {
+        let id: String
+        let layer: MapLayer
+        let coordinates: [CLLocationCoordinate2D]
+    }
+    struct Area: Identifiable {
+        let id: String
+        let layer: MapLayer
+        let polygon: MKPolygon
+        let opacity: Double
     }
 
-    /// Bygglovsärende nära adressen, som en punkt.
-    struct Lov: Identifiable {
-        var id: String { "b:" + item.id }
-        let item: PermitItem
-        let coordinate: CLLocationCoordinate2D
-    }
-
-    var points: [Point] = []
+    let crs: Int
+    var markers: [MapMarker] = []
     var shapes: [Shape] = []
-    var works: [Work] = []
-    var permits: [Lov] = []
+    var stripes: [Stripe] = []
+    var areas: [Area] = []
+
+    var works: [String: PlanWorkItem] = [:]
+    var permits: [String: PermitItem] = [:]
+    var police: [String: PoliceItem] = [:]
+    var spots: [String: ParkingNear.Spot] = [:]
+    var cleaning: [String: ParkingNear.Cleaning] = [:]
+    var tile: [String: TileShape] = [:]
+
+    func coordinate(_ e: Double, _ n: Double) -> CLLocationCoordinate2D { Sweref.toWGS84(e: e, n: n, crs: crs) }
+
+    private func path(_ r: [Double]) -> [CLLocationCoordinate2D] {
+        stride(from: 0, to: r.count - 1, by: 2).map { coordinate(r[$0], r[$0 + 1]) }
+    }
 
     @MainActor
-    init(model: ReportModel, store: DataStore, compact: Bool = false) {
-        // Den lilla kartan i rapporten visar bara det närmaste, så att den inte blir plottrig.
-        let lim = compact ? 6 : 40, r = compact ? 650 : 1100
-        let a = model.address
-        let K = store.kommun(a)
-        let S = store.service(a)
-        func add(_ list: [Nearby], _ sub: (Place) -> String) {
-            points += list.map { Point(id: $0.place.id, name: $0.place.name, sub: sub($0.place), m: $0.m, kind: $0.place.kind, coordinate: $0.place.coordinate) }
-        }
-        add(store.nearby(S.shops, to: a, limit: compact ? 4 : 12, within: r)) { _ in "Livsmedelsbutik" }
-        add(store.nearby(S.preschools, to: a, limit: lim, within: r)) { _ in "Förskola" }
-        add(store.nearby(S.schools, to: a, limit: lim, within: r) { $0.level == "gr" }) { "Grundskola" + ($0.grades.isEmpty ? "" : " " + $0.grades) }
-        if K.has(.stops) { add(store.nearby(S.stops, to: a, limit: lim, within: r)) { _ in "Hållplats" } }
-        if !compact {
-            works = model.workItems().filter { $0.m <= r }.map { Work(item: $0, coordinate: Sweref.toWGS84(e: $0.work.e, n: $0.work.n)) }
-            permits = model.permitItems().filter { $0.m <= r }.map { Lov(item: $0, coordinate: Sweref.toWGS84(e: $0.permit.e, n: $0.permit.n)) }
-        }
+    init(model: ReportModel, store: DataStore) {
+        let a = model.address, K = store.kommun(a), S = store.service(a)
+        crs = K.crs
 
+        func add(_ list: [Nearby], _ layer: MapLayer, _ sub: (Place) -> String) {
+            for x in list {
+                // Skolor nära kommungränsen kan ha ett annat koordinatsystem.
+                let p = x.place.crs == crs ? (e: x.place.e, n: x.place.n) : Sweref.fromWGS84(x.place.coordinate, crs: crs)
+                markers.append(MapMarker(id: x.place.id, layer: layer, title: x.place.name, sub: sub(x.place), m: x.m, e: p.e, n: p.n))
+            }
+        }
+        add(store.nearby(S.shops, to: a, limit: 40, within: 1100), .butik) { _ in "Livsmedelsbutik" }
+        add(store.nearby(S.preschools, to: a, limit: 60, within: 1100), .forskola) { _ in "Förskola" }
+        add(store.nearby(S.schools, to: a, limit: 40, within: 1100) { $0.level == "gr" }, .skola) { "Grundskola" + ($0.grades.isEmpty ? "" : " " + $0.grades) }
+        if K.has(.stops) { add(store.nearby(S.stops, to: a, limit: 40, within: 1100), .hallplats) { _ in "Hållplats" } }
+
+        // Planarbeten, bygglov, polishändelser och parkeringar har alltid Göteborgs koordinatsystem, som är samma för Partille.
+        for w in model.workItems() {
+            let id = "w:" + w.id
+            works[id] = w
+            markers.append(MapMarker(id: id, layer: .planarbete, title: w.work.namn, sub: w.isBuilding ? "Pågående bygge" : "Planarbete",
+                                     m: w.m, e: w.work.e, n: w.work.n, building: w.isBuilding))
+        }
+        for b in model.permitItems() {
+            let id = "b:" + b.id
+            permits[id] = b
+            markers.append(MapMarker(id: id, layer: .bygglov, title: b.place, sub: b.permit.atgard, m: b.m, e: b.permit.e, n: b.permit.n))
+        }
+        for p in PoliceItem.near(a, data: model.police) {
+            let id = "p:\(p.id)"
+            police[id] = p
+            markers.append(MapMarker(id: id, layer: .polis, title: p.event.typ, sub: "\(p.event.plats), \(p.event.timeText)", m: p.m, e: p.event.e, n: p.event.n))
+        }
+        addParking(model)
+        addFuture(model, K)
+        addTile(model)
+    }
+
+    @MainActor
+    private mutating func addParking(_ model: ReportModel) {
+        guard let data = model.parkingData, let near = model.parking else { return }
+        let a = model.address
+        func m(_ lines: [[Double]]) -> Int? {
+            let d = ParkingData.distance(lines, e: a.e, n: a.n)
+            return d <= ParkingNear.radius ? Int(d.rounded()) : nil
+        }
+        for s in data.spots {
+            guard let d = m(s.lines), let p = MapLayers.middle(s.lines) else { continue }
+            if s.kind != .boende {
+                let id = "s:\(s.id)"
+                spots[id] = ParkingNear.Spot(spot: s, m: d)
+                markers.append(MapMarker(id: id, layer: .parkering, title: s.name, sub: s.priceText, m: d, e: p.e, n: p.n))
+            }
+            if let zone = s.zone {
+                markers.append(MapMarker(id: "z:\(s.id)", layer: .boende, title: "\(zone), \(s.name)", sub: "Boendeparkering", m: d, e: p.e, n: p.n, label: zone))
+                stripe("z:\(s.id)", .boende, s.lines)
+            }
+        }
+        for c in near.cleaning {
+            guard let p = MapLayers.middle(c.lines) else { continue }
+            let id = "c-" + c.id
+            cleaning[id] = c
+            markers.append(MapMarker(id: id, layer: .stad, title: c.street, sub: c.text, m: c.m, e: p.e, n: p.n))
+            stripe(id, .stad, c.lines)
+        }
+    }
+
+    private mutating func stripe(_ id: String, _ layer: MapLayer, _ lines: [[Double]]) {
+        for (i, l) in lines.enumerated() where l.count >= 4 {
+            stripes.append(Stripe(id: "\(id)-\(i)", layer: layer, coordinates: path(l)))
+        }
+    }
+
+    /// Mitten av den första linjen, eller punkten.
+    static func middle(_ lines: [[Double]]) -> (e: Double, n: Double)? {
+        guard let l = lines.first, l.count >= 2 else { return nil }
+        if l.count == 4 { return ((l[0] + l[2]) / 2, (l[1] + l[3]) / 2) }
+        let i = l.count / 4 * 2
+        return (l[i], l[i + 1])
+    }
+
+    @MainActor
+    private mutating func addFuture(_ model: ReportModel, _ K: Kommun) {
         guard let row = model.row, let fut = model.future else { return }
         let conv: ([Double]) -> CLLocationCoordinate2D = { Sweref.toWGS84(e: $0.first ?? 0, n: $0.count > 1 ? $0[1] : 0, crs: K.crs) }
         for (i, (id, m)) in row.framtid.enumerated() where fut.features.indices.contains(id) {
             let f = fut.features[id]
             guard let g = f.geometry else { continue }
-            var polys: [[CLLocationCoordinate2D]] = [], lines: [[CLLocationCoordinate2D]] = [], pts: [CLLocationCoordinate2D] = []
+            var polys: [[[Double]]] = [], lines: [[[Double]]] = [], point: [Double]?
             switch g {
-            case .point(let p): pts = [conv(p)]
-            case .line(let l): lines = [l.map(conv)]
-            case .multiLine(let ls): lines = ls.map { $0.map(conv) }
-            case .polygon(let rings): polys = rings.prefix(1).map { $0.map(conv) }
-            case .multiPolygon(let ps): polys = ps.compactMap { $0.first?.map(conv) }
+            case .point(let p): point = p
+            case .line(let l): lines = [l]
+            case .multiLine(let ls): lines = ls
+            case .polygon(let rings): polys = Array(rings.prefix(1))
+            case .multiPolygon(let ps): polys = ps.compactMap(\.first)
             }
+            // Markeringen sitter mitt i den första ytan, på den längsta linjen eller i punkten.
+            if let p = polys.first, !p.isEmpty {
+                point = [p.reduce(0) { $0 + ($1.first ?? 0) } / Double(p.count), p.reduce(0) { $0 + ($1.last ?? 0) } / Double(p.count)]
+            } else if let l = lines.max(by: { $0.count < $1.count }), !l.isEmpty {
+                point = l[l.count / 2]
+            }
+            guard let point, point.count >= 2 else { continue }
             let item = FutureItem(id: "\(id)-\(i)", feature: f, m: m, isProject: !K.has(.op))
-            shapes.append(Shape(id: "f:\(id)-\(i)", title: f.title, item: item, polygons: polys, lines: lines, points: pts))
+            let sid = "f:\(id)-\(i)"
+            shapes.append(Shape(id: sid, item: item, polygons: polys.map { $0.map(conv) }, lines: lines.map { $0.map(conv) }))
+            markers.append(MapMarker(id: sid, layer: .planerat, title: f.title, sub: f.k, m: m, e: point[0], n: point[1]))
         }
     }
 
-    static func color(_ k: Place.Kind) -> Color {
-        switch k {
-        case .stop: return Theme.stop
-        case .school: return Theme.school
-        case .preschool: return Theme.preschool
-        case .shop, .pharmacy: return Theme.shop
+    @MainActor
+    private mutating func addTile(_ model: ReportModel) {
+        let a = model.address
+        for s in model.mapTile?.shapes ?? [] {
+            tile[s.id] = s
+            for (i, p) in s.points.enumerated() {
+                let m = Int(hypot(p[0] - a.e, p[1] - a.n).rounded())
+                markers.append(MapMarker(id: i == 0 ? s.id : "\(s.id):\(i)", layer: s.layer, title: s.name, sub: s.detail, m: m, e: p[0], n: p[1]))
+            }
+            stripe(s.id, s.layer, s.lines)
+            for (i, rings) in s.areas.enumerated() {
+                func poly(_ r: [Double], _ inner: [MKPolygon]) -> MKPolygon {
+                    let c = path(r)
+                    return MKPolygon(coordinates: c, count: c.count, interiorPolygons: inner)
+                }
+                let holes = rings.dropFirst().map { poly($0, []) }
+                areas.append(Area(id: "\(s.id):\(i)", layer: s.layer, polygon: poly(rings[0], Array(holes)), opacity: MapLayers.opacity(s)))
+            }
         }
     }
+
+    /// Högre ljudnivå ritas mörkare. Övriga ytor har samma ton.
+    private static func opacity(_ s: TileShape) -> Double {
+        guard s.layer == .buller else { return s.layer == .oversvamning ? 0.32 : 0.18 }
+        return s.name.hasPrefix("över") ? 0.55 : s.name.hasPrefix("60") ? 0.38 : 0.20
+    }
+
+    /// Ytorna och linjerna ur kartrutorna som ligger vid en punkt.
+    func tileHits(_ c: CLLocationCoordinate2D, tolerance: Double, on: Set<MapLayer>) -> [TileShape] {
+        let p = Sweref.fromWGS84(c, crs: crs)
+        return tile.values.filter { s in
+            on.contains(s.layer) && (s.contains(e: p.e, n: p.n) || (!s.lines.isEmpty && ParkingData.distance(s.lines, e: p.e, n: p.n) < tolerance))
+        }
+        .sorted { ($0.layer.rawValue, $0.id) < ($1.layer.rawValue, $1.id) }
+    }
 }
+
+// MARK: - Kartan
 
 struct ReportMapView: View {
     let model: ReportModel
     var interactive: Bool
     @Binding var selected: String?
-    @Environment(DataStore.self) private var store
-    @State private var layers: MapLayers?
+    /// Ytor vid senaste trycket, till exempel buller och översvämning på samma plats.
+    @Binding var areas: [TileShape]
+    /// Markeringar på samma ställe, när en siffra inte går att zooma isär.
+    @Binding var stack: [MapMarker]
+    let layers: MapLayers?
+    @Environment(UserStore.self) private var user
     @State private var position: MapCameraPosition = .automatic
+    /// Kartans bredd i meter och på skärmen. Avgör hur tätt markeringar slås ihop.
+    @State private var meters: Double
+    @State private var width: Double = 390
+    @State private var clusters: [MapCluster] = []
 
-    init(model: ReportModel, interactive: Bool, selected: Binding<String?> = .constant(nil)) {
+    init(model: ReportModel, layers: MapLayers?, interactive: Bool, selected: Binding<String?> = .constant(nil), areas: Binding<[TileShape]> = .constant([]),
+         stack: Binding<[MapMarker]> = .constant([])) {
         self.model = model
+        self.layers = layers
         self.interactive = interactive
         self._selected = selected
-        let c = model.address.coordinate
-        _position = State(initialValue: .region(MKCoordinateRegion(center: c, latitudinalMeters: interactive ? 2000 : 1500, longitudinalMeters: interactive ? 2000 : 1500)))
+        self._areas = areas
+        self._stack = stack
+        let d = interactive ? 1400.0 : 1300.0
+        _meters = State(initialValue: d)
+        _position = State(initialValue: .region(MKCoordinateRegion(center: model.address.coordinate, latitudinalMeters: d, longitudinalMeters: d)))
     }
+
+    private var on: Set<MapLayer> { user.map.on }
+    private var metersPerPoint: Double { meters / max(width, 1) }
 
     var body: some View {
         MapReader { proxy in
             map
                 .onTapGesture(coordinateSpace: .local) { pt in
-                    guard interactive, let layers, let hit = hitShape(at: pt, layers: layers, proxy: proxy) else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { selected = hit }
+                    guard interactive, let layers else { return }
+                    tapped(pt, layers, proxy)
                 }
         }
+        .background(GeometryReader { g in
+            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $1 }
+        })
+        .onChange(of: ClusterKey(on: on, selected: selected, step: step, count: layers?.markers.count ?? 0), initial: true) { recluster() }
+    }
+
+    /// Markeringarna räknas om när skalan har ändrats märkbart, inte vid varje liten rörelse.
+    private var step: Int { Int((log2(max(metersPerPoint, 0.01)) * 3).rounded()) }
+
+    private struct ClusterKey: Equatable { let on: Set<MapLayer>; let selected: String?; let step: Int; let count: Int }
+
+    private func recluster() {
+        guard let layers else { clusters = []; return }
+        let shown = layers.markers.filter { on.contains($0.layer) }
+        clusters = MapCluster.build(shown, radius: pow(2, Double(step) / 3) * 30, selected: selected)
     }
 
     private var map: some View {
         Map(position: $position, interactionModes: interactive ? .all : [], selection: $selected) {
             if let layers {
-                ForEach(layers.shapes) { s in
-                    let on = selected == s.id
-                    ForEach(Array(s.polygons.enumerated()), id: \.offset) { _, p in
-                        MapPolygon(coordinates: p)
-                            .foregroundStyle(Theme.future.opacity(on ? 0.28 : 0.10))
-                            .stroke(Theme.future, style: StrokeStyle(lineWidth: on ? 3 : 1.5, dash: on ? [] : [5, 4]))
-                    }
-                    ForEach(Array(s.lines.enumerated()), id: \.offset) { _, l in
-                        MapPolyline(coordinates: l)
-                            .stroke(Theme.future, style: StrokeStyle(lineWidth: on ? 5 : 3, lineCap: .round, dash: on ? [] : [6, 5]))
-                    }
-                    if interactive, s.points.isEmpty, let c = s.anchor {
-                        Annotation(s.title, coordinate: c, anchor: .center) {
-                            PlanBadge(selected: on)
-                        }
-                        .annotationTitles(on ? .visible : .hidden)
-                        .tag(s.id)
-                    }
-                    ForEach(Array(s.points.enumerated()), id: \.offset) { _, c in
-                        Annotation(s.title, coordinate: c) {
-                            Rectangle().fill(.white).frame(width: on ? 14 : 10, height: on ? 14 : 10)
-                                .overlay(Rectangle().strokeBorder(Theme.future, lineWidth: 2))
-                                .rotationEffect(.degrees(45))
-                        }
-                        .annotationTitles(on ? .visible : .hidden)
-                        .tag(s.id)
-                    }
+                surfaces(layers)
+                if on.contains(.planerat) {
+                    ForEach(layers.shapes) { s in planned(s) }
                 }
-                ForEach(layers.works) { w in
-                    Annotation(w.item.work.namn, coordinate: w.coordinate, anchor: .center) {
-                        WorkBadge(building: w.item.isBuilding, selected: selected == w.id)
-                    }
-                    .annotationTitles(selected == w.id ? .visible : .hidden)
-                    .tag(w.id)
-                }
-                ForEach(layers.permits) { b in
-                    Annotation(b.item.place, coordinate: b.coordinate, anchor: .center) {
-                        PermitBadge(selected: selected == b.id)
-                    }
-                    .annotationTitles(selected == b.id ? .visible : .hidden)
-                    .tag(b.id)
-                }
-                ForEach(layers.points) { p in
-                    Annotation(p.name, coordinate: p.coordinate, anchor: .center) {
-                        PoiDot(kind: p.kind, selected: selected == p.id)
-                    }
-                    .annotationTitles(interactive && selected == p.id ? .visible : .hidden)
-                    .tag(p.id)
-                }
+                marks(layers)
             }
             Annotation(model.address.label, coordinate: model.address.coordinate, anchor: .center) {
                 ZStack {
@@ -188,35 +376,108 @@ struct ReportMapView: View {
             MapCompass()
             MapScaleView()
         }
-        .task(id: "\(model.address.id)-\(model.loading)") {
-            layers = MapLayers(model: model, store: store, compact: !interactive)
+        .onMapCameraChange(frequency: .onEnd) { ctx in
+            let r = ctx.region
+            meters = r.span.longitudeDelta * 111_320 * cos(r.center.latitude * .pi / 180)
         }
-        .onChange(of: selected) { _, id in
-            // Flytta kartan så att det valda hamnar ovanför rutan med sammanfattningen.
-            guard interactive, let id, let layers else { return }
-            let c = layers.shapes.first { $0.id == id }.flatMap { $0.points.first ?? $0.anchor } ?? layers.works.first { $0.id == id }?.coordinate
-                ?? layers.permits.first { $0.id == id }?.coordinate
-            guard let c else { return }
-            withAnimation(.easeInOut(duration: 0.35)) {
-                position = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: c.latitude - 0.0045, longitude: c.longitude),
-                                                      latitudinalMeters: 1800, longitudinalMeters: 1800))
-            }
+        .onChange(of: selected) { _, id in select(id) }
+    }
+
+    /// Ytor och linjer ur Miljö och risk, och gatorna under Parkering.
+    @MapContentBuilder
+    private func surfaces(_ layers: MapLayers) -> some MapContent {
+        ForEach(layers.areas.filter { on.contains($0.layer) }) { a in
+            MapPolygon(a.polygon).foregroundStyle(a.layer.color.opacity(a.opacity))
+        }
+        ForEach(layers.stripes.filter { on.contains($0.layer) }) { s in
+            MapPolyline(coordinates: s.coordinates)
+                .stroke(s.layer.color.opacity(0.75), style: StrokeStyle(lineWidth: s.layer == .skyfall ? 3 : 4, lineCap: .round))
         }
     }
 
-    /// Vilken planerad yta eller linje som ligger under en tryckning, om ingen markering ligger närmare.
+    @MapContentBuilder
+    private func marks(_ layers: MapLayers) -> some MapContent {
+        if let id = selected, let p = layers.police[id] {
+            MapCircle(center: layers.coordinate(p.event.e, p.event.n), radius: max(p.event.r, 100))
+                .foregroundStyle(MapLayer.polis.color.opacity(0.12))
+                .stroke(MapLayer.polis.color.opacity(0.6), style: StrokeStyle(lineWidth: 1.5))
+        }
+        ForEach(clusters) { c in
+            Annotation(c.markers[0].title, coordinate: layers.coordinate(c.e, c.n), anchor: .center) {
+                if c.markers.count == 1 {
+                    MarkerBadge(marker: c.markers[0], selected: selected == c.id)
+                } else {
+                    ClusterBadge(cluster: c, selected: selected == c.id)
+                }
+            }
+            .annotationTitles(selected == c.id && c.markers.count == 1 ? .visible : .hidden)
+            .tag(c.id)
+        }
+    }
+
+    @MapContentBuilder
+    private func planned(_ s: MapLayers.Shape) -> some MapContent {
+        let on = selected == s.id
+        ForEach(Array(s.polygons.enumerated()), id: \.offset) { _, p in
+            MapPolygon(coordinates: p)
+                .foregroundStyle(Theme.future.opacity(on ? 0.28 : 0.08))
+                .stroke(Theme.future.opacity(on ? 1 : 0.7), style: StrokeStyle(lineWidth: on ? 3 : 1.2, dash: on ? [] : [5, 4]))
+        }
+        ForEach(Array(s.lines.enumerated()), id: \.offset) { _, l in
+            MapPolyline(coordinates: l)
+                .stroke(Theme.future.opacity(on ? 1 : 0.8), style: StrokeStyle(lineWidth: on ? 5 : 2.5, lineCap: .round, dash: on ? [] : [6, 5]))
+        }
+    }
+
+    /// En siffra zoomar in tills markeringarna går isär. Ligger de på samma ställe visas de som en lista.
+    private func select(_ id: String?) {
+        guard interactive, let layers else { return }
+        stack = []
+        guard let id else { return }
+        areas = []
+        if let c = clusters.first(where: { $0.id == id }), c.markers.count > 1 {
+            if c.spread > 15, meters > 250 {
+                selected = nil
+                move(to: (c.e, c.n), meters: max(200, min(meters * 0.6, c.spread * 5)), layers)
+            } else {
+                stack = c.markers
+            }
+            return
+        }
+        // Flytta kartan så att det valda hamnar ovanför rutan med sammanfattningen.
+        if let m = layers.markers.first(where: { $0.id == id }) {
+            let d = min(meters, 1600)
+            move(to: (m.e, m.n - d * 0.35), meters: d, layers)
+        }
+    }
+
+    private func move(to p: (e: Double, n: Double), meters d: Double, _ layers: MapLayers) {
+        withAnimation(.easeInOut(duration: 0.35)) {
+            position = .region(MKCoordinateRegion(center: layers.coordinate(p.e, p.n), latitudinalMeters: d, longitudinalMeters: d))
+        }
+    }
+
+    /// Ett tryck bredvid markeringarna: det planerade som ligger där, annars ytorna ur Miljö och risk.
+    private func tapped(_ pt: CGPoint, _ layers: MapLayers, _ proxy: MapProxy) {
+        // Tryck på en markering hanteras av kartan själv.
+        let near = clusters.contains { c in
+            proxy.convert(layers.coordinate(c.e, c.n), to: .local).map { hypot($0.x - pt.x, $0.y - pt.y) < 22 } ?? false
+        }
+        if near { return }
+        if on.contains(.planerat), let hit = hitShape(at: pt, layers: layers, proxy: proxy) {
+            withAnimation(.easeOut(duration: 0.2)) { selected = hit }
+            return
+        }
+        guard let c = proxy.convert(pt, from: .local) else { return }
+        withAnimation(.easeOut(duration: 0.2)) {
+            selected = nil
+            areas = layers.tileHits(c, tolerance: metersPerPoint * 14, on: on)
+        }
+    }
+
+    /// Vilken planerad yta eller linje som ligger under en tryckning.
     private func hitShape(at pt: CGPoint, layers: MapLayers, proxy: MapProxy) -> String? {
         func screen(_ c: CLLocationCoordinate2D) -> CGPoint? { proxy.convert(c, to: .local) }
-        func near(_ c: CLLocationCoordinate2D, _ d: CGFloat) -> Bool {
-            guard let p = screen(c) else { return false }
-            return hypot(p.x - pt.x, p.y - pt.y) < d
-        }
-        // Tryck på en markering hanteras av kartan själv.
-        if layers.points.contains(where: { near($0.coordinate, 22) }) || layers.works.contains(where: { near($0.coordinate, 22) })
-            || layers.permits.contains(where: { near($0.coordinate, 22) })
-            || layers.shapes.contains(where: { s in (s.points.first ?? (s.points.isEmpty ? s.anchor : nil)).map { near($0, 22) } ?? false }) {
-            return nil
-        }
         // Linjer först (de ligger ofta ovanpå ytor), inom 16 punkter.
         for s in layers.shapes {
             for l in s.lines {
@@ -249,91 +510,61 @@ struct ReportMapView: View {
     }
 }
 
-/// Tryckbar markering mitt i en planerad yta eller linje.
-struct PlanBadge: View {
+// MARK: - Markeringar
+
+struct MarkerBadge: View {
+    let marker: MapMarker
     var selected = false
+
     var body: some View {
-        Image(systemName: "square.dashed")
-            .font(.system(size: selected ? 13 : 11, weight: .bold))
-            .foregroundStyle(selected ? Color.white : Theme.future)
-            .frame(width: selected ? 28 : 22, height: selected ? 28 : 22)
-            .background(selected ? Theme.future : Color.white, in: Circle())
-            .overlay(Circle().stroke(Theme.future, lineWidth: 1.5))
+        BadgeIcon(layer: marker.layer, symbol: marker.building ? "hammer.fill" : nil, color: marker.building ? Theme.accent : nil,
+                  label: marker.label, size: selected ? 30 : 22, filled: selected || !marker.layer.outlined)
             .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
-            .accessibilityLabel("Planerat område")
+            .accessibilityLabel("\(marker.sub), \(marker.title)")
     }
 }
 
-/// Markering för pågående planarbete eller bygge.
-struct WorkBadge: View {
-    let building: Bool
-    var selected = false
-    var body: some View {
-        let c = building ? Theme.accent : Theme.ongoing
-        Image(systemName: building ? "hammer.fill" : "doc.text.fill")
-            .font(.system(size: selected ? 12 : 10, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: selected ? 28 : 22, height: selected ? 28 : 22)
-            .background(c, in: Circle())
-            .overlay(Circle().stroke(.white, lineWidth: 1.6))
-            .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
-            .accessibilityLabel(building ? "Pågående bygge" : "Planarbete")
-    }
-}
+/// Lagrets symbol i en cirkel, eller en kort text i en kapsel.
+struct BadgeIcon: View {
+    let layer: MapLayer
+    var symbol: String? = nil
+    var color: Color? = nil
+    var label: String? = nil
+    var size: CGFloat = 22
+    var filled = true
 
-/// Markering för ett bygglovsärende.
-struct PermitBadge: View {
-    var selected = false
     var body: some View {
-        Image(systemName: "house.fill")
-            .font(.system(size: selected ? 12 : 10, weight: .semibold))
-            .foregroundStyle(selected ? Color.white : Theme.accent)
-            .frame(width: selected ? 28 : 22, height: selected ? 28 : 22)
-            .background(selected ? Theme.accent : Color.white, in: Circle())
-            .overlay(Circle().stroke(Theme.accent, lineWidth: 1.5))
-            .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
-            .accessibilityLabel("Bygglov")
-    }
-}
-
-struct PoiDot: View {
-    let kind: Place.Kind
-    var selected = false
-    var body: some View {
-        let c = MapLayers.color(kind)
+        let c = color ?? layer.color
         Group {
-            if kind == .stop {
-                RoundedRectangle(cornerRadius: 2.5).fill(c).frame(width: 11, height: 11)
-                    .overlay(RoundedRectangle(cornerRadius: 2.5).stroke(.white, lineWidth: 1.6))
+            if let label {
+                Text(label).font(.system(size: size * 0.5, weight: .bold)).padding(.horizontal, 5)
             } else {
-                Circle().fill(c).frame(width: 11, height: 11).overlay(Circle().stroke(.white, lineWidth: 1.6))
+                Image(systemName: symbol ?? layer.symbol).font(.system(size: size * 0.46, weight: .semibold))
             }
         }
-        .scaleEffect(selected ? 1.6 : 1)
-        .shadow(color: .black.opacity(0.15), radius: 1.5, y: 1)
+        .foregroundStyle(filled ? Color.white : c)
+        .frame(minWidth: size, minHeight: size, maxHeight: size)
+        .background(filled ? c : Color.white, in: Capsule())
+        .overlay(Capsule().stroke(filled ? Color.white : c, lineWidth: 1.5))
     }
 }
 
-struct MapLegend: View {
-    let kommun: Kommun
-    var body: some View {
-        FlowLayout(spacing: 12) {
-            if kommun.has(.stops) { item("Hållplats", PoiDot(kind: .stop)) }
-            item("Grundskola", PoiDot(kind: .school))
-            item("Förskola", PoiDot(kind: .preschool))
-            if kommun.has(.shops) { item("Livsmedelsbutik", PoiDot(kind: .shop)) }
-            if kommun.visarPlanarbete {
-                item(kommun.has(.planarbete) ? "Planarbete" : "Planarbete i Göteborg", WorkBadge(building: false).scaleEffect(0.7).frame(width: 16, height: 16))
-                item("Pågående bygge", WorkBadge(building: true).scaleEffect(0.7).frame(width: 16, height: 16))
-            }
-            if kommun.visarBygglov { item("Bygglov", PermitBadge().scaleEffect(0.7).frame(width: 16, height: 16)) }
-            item(kommun.has(.op) ? "Planerat enligt översiktsplanen" : kommun.lazy ? "Planer och projekt" : "Samhällsbyggnadsprojekt",
-                 RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.future, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 12, height: 12))
-        }
-    }
+struct ClusterBadge: View {
+    let cluster: MapCluster
+    var selected = false
 
-    private func item<V: View>(_ t: String, _ v: V) -> some View {
-        HStack(spacing: 6) { v; Text(t).font(BCFont.small).foregroundStyle(Theme.muted) }
+    var body: some View {
+        let c = cluster.group?.color ?? Theme.dark
+        let size: CGFloat = cluster.markers.count > 9 ? 36 : 30
+        Text("\(cluster.markers.count)")
+            .font(.system(size: 13, weight: .bold)).monospacedDigit()
+            .foregroundStyle(selected ? Color.white : c)
+            .frame(width: size, height: size)
+            .background(selected ? c : Color.white, in: Circle())
+            .overlay(Circle().stroke(c, lineWidth: 2))
+            .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+            .accessibilityLabel("\(cluster.markers.count) markeringar")
+            .accessibilityHint("Zoomar in")
     }
 }
 
@@ -357,24 +588,26 @@ private struct HeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
+// MARK: - Helskärm
+
 struct FullMapView: View {
     let model: ReportModel
     @Environment(\.dismiss) private var dismiss
     @Environment(DataStore.self) private var store
+    @Environment(UserStore.self) private var user
+    @State private var layers: MapLayers?
     @State private var selected: String?
+    @State private var areas: [TileShape] = []
+    @State private var stack: [MapMarker] = []
+    @State private var filter = false
     /// Länkar öppnas ovanpå kartan. Rapportens egen webbvy ligger under helskärmskartan och
     /// visades förut först när kartan stängts.
     @State private var safari: URL?
 
     var body: some View {
-        let layers = MapLayers(model: model, store: store)
         let K = store.kommun(model.address)
-        let sel = layers.points.first { $0.id == selected }
-        let selShape = layers.shapes.first { $0.id == selected }
-        let selWork = layers.works.first { $0.id == selected }
-        let selPermit = layers.permits.first { $0.id == selected }
         ZStack(alignment: .top) {
-            ReportMapView(model: model, interactive: true, selected: $selected)
+            ReportMapView(model: model, layers: layers, interactive: true, selected: $selected, areas: $areas, stack: $stack)
                 .ignoresSafeArea()
             HStack {
                 Button { dismiss() } label: {
@@ -387,34 +620,24 @@ struct FullMapView: View {
             .padding(.horizontal, 16)
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                if let sel {
-                    HStack {
-                        PoiDot(kind: sel.kind)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(sel.name).font(BCFont.semibold(16)).foregroundStyle(Theme.text)
-                            Text("\(sel.sub) · \(Txt.dist(sel.m)) från adressen").font(BCFont.small).foregroundStyle(Theme.muted)
-                        }
+            VStack(alignment: .leading, spacing: 12) {
+                MapFilterBar(available: MapLayer.available(K, info: model.mapInfo)) { filter = true }
+                Group {
+                    if let layers, detailShown(layers) {
+                        detail(layers, K)
+                    } else if user.map.on.isEmpty {
+                        Text("Inget är valt. Välj vad kartan ska visa.").font(BCFont.small).foregroundStyle(Theme.muted)
+                    } else {
+                        Text(model.mapTileFailed && !user.map.on.isDisjoint(with: MapLayer.tiled)
+                             ? "Kartlagren under Miljö och risk kunde inte hämtas."
+                             : "Tryck på en markering eller en yta för att läsa mer. En siffra samlar flera markeringar.")
+                            .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
-                    Hairline()
+                    SourceText("Karta från Apple Maps. Avstånd fågelvägen från adresspunkten. Ytor och linjer är ungefärliga. Källan för varje lager står i filtret.")
                 }
-                if let s = selShape, let data = model.future {
-                    Capped { FutureRow(item: s.item, data: data, kommun: K, compact: true).id(s.id) }
-                    Hairline()
-                } else if let w = selWork {
-                    Capped { PlanWorkRow(item: w.item, phases: model.work?.phases ?? [:], compact: true).id(w.id) }
-                    Hairline()
-                } else if let b = selPermit, let data = model.permits {
-                    Capped { PermitRow(item: b.item, data: data, compact: true).id(b.id) }
-                    Hairline()
-                } else if sel == nil, !layers.shapes.isEmpty || !layers.works.isEmpty || !layers.permits.isEmpty {
-                    Text("Tryck på ett planerat område eller en markering för att läsa mer.")
-                        .font(BCFont.small).foregroundStyle(Theme.muted)
-                }
-                if selShape == nil && selWork == nil && selPermit == nil { MapLegend(kommun: K) }
-                SourceText("Karta från Apple Maps. Avstånd fågelvägen från adresspunkten. Streckade ytor och linjer är ungefärliga.")
+                .padding(.horizontal, 16)
             }
-            .padding(16)
+            .padding(.vertical, 14)
             .background(Theme.card.opacity(0.96), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             .padding(.horizontal, 12)
             .padding(.bottom, 4)
@@ -424,13 +647,282 @@ struct FullMapView: View {
             return .systemAction
         })
         .sheet(item: $safari) { SafariView(url: $0).ignoresSafeArea() }
-        .task {
-            // Skärmbildsskriptet kan välja en plan på kartan: -uiMap shape, work eller bygglov
-            guard let m = UserDefaults.standard.string(forKey: "uiMap") else { return }
-            try? await Task.sleep(for: .milliseconds(600))
-            let layers = MapLayers(model: model, store: store)
-            selected = m == "work" ? layers.works.first?.id : m == "bygglov" ? layers.permits.first?.id : layers.shapes.first?.id
+        .sheet(isPresented: $filter) {
+            MapFilterSheet(kommun: K, info: model.mapInfo, counts: counts)
+                .presentationDetents([.medium, .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                .presentationBackground(Theme.bg)
         }
+        .modifier(MapLoader(model: model, layers: $layers))
+        .onChange(of: user.map.on) {
+            // Det valda försvinner när dess lager stängs av.
+            if let id = selected, let m = layers?.markers.first(where: { $0.id == id }), !user.map.on.contains(m.layer) { selected = nil }
+            if selected?.hasPrefix("c:") == true { selected = nil }
+            areas = areas.filter { user.map.on.contains($0.layer) }
+        }
+        .task(id: layers == nil) {
+            // Skärmbildsskriptet kan välja något på kartan (-uiMap shape, work eller bygglov) eller öppna filtret (-uiMap filter).
+            guard let layers, let m = UserDefaults.standard.string(forKey: "uiMap") else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            let l: MapLayer? = m == "work" ? .planarbete : m == "bygglov" ? .bygglov : m == "shape" ? .planerat : nil
+            if let l { selected = layers.markers.first { $0.layer == l }?.id }
+            if m == "filter" { filter = true }
+        }
+    }
+
+    /// Antal markeringar per lager, till filtret.
+    private var counts: [MapLayer: Int] {
+        Dictionary((layers?.markers ?? []).map { ($0.layer, 1) }, uniquingKeysWith: +)
+    }
+
+    private func detailShown(_ layers: MapLayers) -> Bool {
+        !areas.isEmpty || layers.markers.contains { $0.id == selected } || !stack.isEmpty
+    }
+
+    @ViewBuilder private func detail(_ layers: MapLayers, _ K: Kommun) -> some View {
+        if let id = selected, let m = layers.markers.first(where: { $0.id == id }) {
+            Capped { one(m, layers, K).id(id) }
+        } else if !stack.isEmpty {
+            Capped {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(stack.enumerated()), id: \.element.id) { i, m in
+                        if i > 0 { Hairline() }
+                        Button { selected = m.id } label: { head(m).padding(.vertical, 9).contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+        } else {
+            Capped {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(areas) { tile($0, K) }
+                }
+            }
+        }
+        Hairline()
+    }
+
+    private func head(_ m: MapMarker) -> some View {
+        HStack(spacing: 10) {
+            BadgeIcon(layer: m.layer, symbol: m.building ? "hammer.fill" : nil, color: m.building ? Theme.accent : nil, label: m.label,
+                      filled: !m.layer.outlined)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.title).font(BCFont.semibold(16)).foregroundStyle(Theme.text)
+                Text(m.sub.isEmpty ? "\(Txt.dist(m.m)) från adressen" : "\(m.sub) · \(Txt.dist(m.m)) från adressen")
+                    .font(BCFont.small).foregroundStyle(Theme.muted)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private func one(_ m: MapMarker, _ layers: MapLayers, _ K: Kommun) -> some View {
+        if let s = layers.shapes.first(where: { $0.id == m.id }), let data = model.future {
+            FutureRow(item: s.item, data: data, kommun: K, compact: true)
+        } else if let w = layers.works[m.id] {
+            PlanWorkRow(item: w, phases: model.work?.phases ?? [:], compact: true)
+        } else if let b = layers.permits[m.id], let data = model.permits {
+            PermitRow(item: b, data: data, compact: true)
+        } else if let p = layers.police[m.id] {
+            PoliceRow(item: p, compact: true)
+        } else if let s = layers.spots[m.id] {
+            ParkingRow(item: s, compact: true)
+        } else if let c = layers.cleaning[m.id] {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Städdag, \(c.street)").font(BCFont.semibold(16)).foregroundStyle(Theme.text)
+                Text(c.text).font(BCFont.small).foregroundStyle(Theme.muted)
+                if let r = c.rule, let next = r.next(1).first {
+                    Text("Nästa: \(r.text(next))").font(BCFont.body(15)).foregroundStyle(Theme.text)
+                }
+                Text("Påminnelsen slås på under Parkering i rapporten.").font(BCFont.small).foregroundStyle(Theme.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let t = layers.tile[m.id] {
+            VStack(alignment: .leading, spacing: 8) {
+                head(m)
+                tileText(t)
+            }
+        } else {
+            head(m)
+        }
+    }
+
+    /// En yta eller linje som användaren har tryckt på.
+    private func tile(_ s: TileShape, _ K: Kommun) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            BadgeIcon(layer: s.layer)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(s.layer.title(K, model.mapInfo) + (s.name.isEmpty ? "" : ": \(s.name)")).font(BCFont.semibold(16)).foregroundStyle(Theme.text)
+                if !s.detail.isEmpty { Text(s.detail).font(BCFont.small).foregroundStyle(Theme.text) }
+                tileText(s)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func tileText(_ s: TileShape) -> some View {
+        if let i = model.mapInfo?.layers[s.layer.rawValue] {
+            Text(i.text).font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text("Källa: \(i.source)").font(BCFont.caption).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
+        }
+        if let u = s.link {
+            Link(destination: u) { Label("Läs mer", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
+        }
+    }
+}
+
+/// Räknar fram det som ritas när datan har laddats, och hämtar kartrutan när ett av dess lager slås på.
+struct MapLoader: ViewModifier {
+    let model: ReportModel
+    @Binding var layers: MapLayers?
+    @Environment(DataStore.self) private var store
+    @Environment(UserStore.self) private var user
+
+    private struct Key: Equatable { let id: Int; let loading: Bool; let tile: Bool }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: Key(id: model.address.id, loading: model.loading, tile: model.mapTile != nil)) {
+                layers = MapLayers(model: model, store: store)
+            }
+            .task(id: Key(id: model.address.id, loading: model.loading, tile: needsTile)) {
+                if needsTile, !model.loading { await model.loadMapTile(store) }
+            }
+    }
+
+    private var needsTile: Bool {
+        let here = MapLayer.available(store.kommun(model.address), info: model.mapInfo)
+        return here.contains { $0.isTiled && user.map.on.contains($0) }
+    }
+}
+
+// MARK: - Filter
+
+/// En rad med grupper att slå av och på, och en knapp till alla lager.
+struct MapFilterBar: View {
+    let available: [MapLayer]
+    let open: () -> Void
+    @Environment(UserStore.self) private var user
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button(action: open) {
+                    Label("Filter", systemImage: "slider.horizontal.3").modifier(Chip(on: false))
+                }
+                .accessibilityHint("Visar alla lager på kartan")
+                ForEach(MapGroup.allCases.filter { !Set($0.layers).isDisjoint(with: available) }) { g in
+                    let on = !user.map.on.intersection(available).isDisjoint(with: g.layers)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { user.map.toggle(g, available: available) }
+                    } label: {
+                        Label(g.title, systemImage: g.symbol).modifier(Chip(on: on, color: g.color))
+                    }
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private struct Chip: ViewModifier {
+        let on: Bool
+        var color: Color = Theme.dark
+
+        func body(content: Content) -> some View {
+            content
+                .font(BCFont.semibold(14))
+                .foregroundStyle(on ? Color.white : Theme.text)
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .background(on ? color : Theme.subtle, in: Capsule())
+        }
+    }
+}
+
+/// Alla lager i grupper, med symbol, antal och källa.
+struct MapFilterSheet: View {
+    let kommun: Kommun
+    let info: MapInfo?
+    let counts: [MapLayer: Int]
+    @Environment(UserStore.self) private var user
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let available = MapLayer.available(kommun, info: info)
+        VStack(spacing: 0) {
+            HStack {
+                Text("Visa på kartan").font(BCFont.display(22)).foregroundStyle(Theme.text)
+                Spacer()
+                Button("Klar") { dismiss() }.font(BCFont.semibold(16)).foregroundStyle(Theme.accent)
+            }
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(spacing: 8) {
+                        Button("Rensa kartan") { user.map.on.subtract(available) }
+                        Button("Återställ") { user.map = MapChoice() }
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    ForEach(MapGroup.allCases) { g in
+                        let list = g.layers.filter(available.contains)
+                        if !list.isEmpty { group(g, list) }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 30)
+            }
+        }
+    }
+
+    private func group(_ g: MapGroup, _ list: [MapLayer]) -> some View {
+        let all = list.allSatisfy(user.map.on.contains)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(g.title).font(BCFont.serif(18)).foregroundStyle(Theme.text)
+                Spacer()
+                if list.count > 1 {
+                    Button(all ? "Dölj alla" : "Visa alla") {
+                        if all { user.map.on.subtract(list) } else { user.map.on.formUnion(list) }
+                    }
+                    .font(BCFont.semibold(14)).foregroundStyle(Theme.accent)
+                    .accessibilityLabel("\(all ? "Dölj" : "Visa") alla under \(g.title)")
+                }
+            }
+            Card(padding: 0) {
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element) { i, l in
+                        if i > 0 { Hairline() }
+                        row(l)
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ l: MapLayer) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: Binding(get: { user.map.on.contains(l) }, set: { if $0 { user.map.on.insert(l) } else { user.map.on.remove(l) } })) {
+                HStack(spacing: 12) {
+                    BadgeIcon(layer: l, size: 26, filled: !l.outlined)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.title(kommun, info)).font(BCFont.medium(15)).foregroundStyle(Theme.text)
+                        Text(about(l)).font(BCFont.small).foregroundStyle(Theme.muted)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Theme.accent)
+            if let s = info?.layers[l.rawValue]?.source { Text("Källa: \(s)").font(BCFont.caption).foregroundStyle(Theme.faint).padding(.leading, 38) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 11)
+    }
+
+    /// "Inom 500 m · 3 st". Rutornas lager räknas inte förrän de har hämtats.
+    private func about(_ l: MapLayer) -> String {
+        guard !l.isTiled else { return l.about(info) }
+        return "\(l.about(info)) · \(counts[l] ?? 0) st"
     }
 }
 

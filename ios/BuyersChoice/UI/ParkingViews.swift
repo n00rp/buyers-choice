@@ -153,6 +153,8 @@ struct ParkingSection: View {
 
 struct ParkingRow: View {
     let item: ParkingNear.Spot
+    /// Utan luft runt om, för rutan på kartan.
+    var compact = false
 
     var body: some View {
         let s = item.spot
@@ -168,7 +170,7 @@ struct ParkingRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(compact ? 0 : 16)
         .accessibilityElement(children: .combine)
     }
 }

@@ -42,6 +42,8 @@ struct PoliceSection: View {
 
 struct PoliceRow: View {
     let item: PoliceItem
+    /// Utan luft runt om, för rutan på kartan.
+    var compact = false
 
     var body: some View {
         let ev = item.event
@@ -60,6 +62,6 @@ struct PoliceRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(compact ? 0 : 16)
     }
 }

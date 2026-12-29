@@ -1,0 +1,62 @@
+{
+ "lager": {
+  "oversvamning": {
+   "titel": "Översvämning",
+   "text": "Område med risk för översvämning och höga vattenstånd enligt översiktsplanen.",
+   "kalla": "Göteborgs Stad, översiktsplanen, hämtat 2026-12-29"
+  },
+  "skyfall": {
+   "titel": "Skyfallsleder",
+   "text": "Stråk där vatten rinner eller samlas vid skyfall, enligt översiktsplanen.",
+   "kalla": "Göteborgs Stad, översiktsplanen, hämtat 2026-12-29"
+  },
+  "buller": {
+   "titel": "Trafikbuller",
+   "text": "Beräknad ljudnivå från trafiken 2023, som medelvärde över dygnet. Kartan visar områden från 55 dBA.",
+   "kalla": "Göteborgs Stad, miljöförvaltningen, hämtat 2026-12-29"
+  },
+  "ebh": {
+   "titel": "Förorenad mark",
+   "text": "Platser i länsstyrelsernas register över potentiellt förorenade områden. Att en plats finns med betyder inte att marken är förorenad.",
+   "kalla": "Länsstyrelserna, EBH-stödet (CC0)"
+  },
+  "strandskydd": {
+   "titel": "Strandskydd",
+   "text": "Inom strandskydd krävs dispens för att bygga nytt. Inom en detaljplan kan strandskyddet vara upphävt.",
+   "kalla": "Länsstyrelsen i Västra Götalands län (CC0)"
+  },
+  "ri_kultur": {
+   "titel": "Riksintresse kulturmiljö",
+   "text": "Kulturvärdena ska tas till vara vid bygglov och planläggning.",
+   "kalla": "Riksantikvarieämbetet och länsstyrelserna (CC0)"
+  }
+ },
+ "kommuner": {
+  "goteborg": [
+   "ebh",
+   "ri_kultur",
+   "strandskydd",
+   "oversvamning",
+   "skyfall",
+   "buller"
+  ],
+  "partille": [
+   "ebh",
+   "ri_kultur",
+   "strandskydd"
+  ],
+  "boras": [
+   "ebh",
+   "ri_kultur",
+   "strandskydd"
+  ],
+  "gavle": [
+   "ebh",
+   "ri_kultur"
+  ],
+  "helsingborg": [
+   "ebh",
+   "ri_kultur"
+  ]
+ }
+}

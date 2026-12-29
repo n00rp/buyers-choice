@@ -141,6 +141,8 @@ struct ParkingNear {
         let text: String
         let rule: CleaningRule?
         let m: Int
+        /// Alla sträckor på gatan med samma städtid, den närmaste först.
+        var lines: [[Double]] = []
         var id: String { street + "|" + text }
     }
     struct Spot: Identifiable { let spot: ParkingSpot; let m: Int; var id: Int { spot.id } }
@@ -159,10 +161,16 @@ struct ParkingNear {
         }
         var z: [String: Zone] = [:]
         var c: [String: Cleaning] = [:]
-        func add(_ street: String, _ i: Int, _ m: Int) {
+        func add(_ street: String, _ i: Int, _ m: Int, _ lines: [[Double]]) {
             guard data.cleaning.indices.contains(i) else { return }
-            let x = Cleaning(street: street, text: data.cleaning[i].text, rule: data.cleaning[i].rule, m: m)
-            if let old = c[x.id], old.m <= m { return }
+            var x = Cleaning(street: street, text: data.cleaning[i].text, rule: data.cleaning[i].rule, m: m, lines: lines)
+            if let old = c[x.id] {
+                if old.m <= m {
+                    c[x.id]!.lines += lines
+                    return
+                }
+                x.lines += old.lines
+            }
             c[x.id] = x
         }
         for s in data.spots {
@@ -171,11 +179,11 @@ struct ParkingNear {
                 let old = z[zone]?.m ?? Int.max
                 if d < old { z[zone] = Zone(zone: zone, street: s.name, m: d) }
             }
-            if let i = s.cleaning { add(s.name, i, d) }
+            if let i = s.cleaning { add(s.name, i, d, s.lines) }
             if s.kind != .boende { spots.append(Spot(spot: s, m: d)) }
         }
         for s in data.zones {
-            if let d = m(s.lines) { add(s.street, s.cleaning, d) }
+            if let d = m(s.lines) { add(s.street, s.cleaning, d, s.lines) }
         }
         zones = z.values.sorted { ($0.m, $0.zone) < ($1.m, $1.zone) }
         cleaning = c.values.sorted { ($0.m, $0.id) < ($1.m, $1.id) }

@@ -82,6 +82,7 @@ final class DataStore {
     @ObservationIgnored private var permitCache: PermitData?
     @ObservationIgnored private var policeCache: PoliceData?
     @ObservationIgnored private var parkingCache: ParkingData?
+    @ObservationIgnored private var mapInfoCache: MapInfo?
     @ObservationIgnored private var komTasks: [Int: Task<Void, Error>] = [:]
     @ObservationIgnored private var sokCache: [String: [LazyStreet]] = [:]
 
@@ -351,6 +352,21 @@ final class DataStore {
               let l = try? await Task.detached(operation: { try Parse.layers(d) }).value else { return [] }
         layerCache[a.kommun] = l
         return l
+    }
+
+    /// Vilka kartlager som finns, med texter och källor.
+    func mapInfo() async -> MapInfo? {
+        if let i = mapInfoCache { return i }
+        guard let d = try? await Remote.shared.data("karta/lager.json"), let i = try? Parse.mapInfo(d) else { return nil }
+        mapInfoCache = i
+        return i
+    }
+
+    /// Buller, översvämning med mera runt adressen. Ger nil om rutan inte kunde hämtas.
+    func mapTile(for a: Address) async -> MapTile? {
+        let path = MapTile.path(kommun(a), e: a.e, n: a.n), e = a.e, n = a.n
+        guard let d = try? await Remote.shared.data(path) else { return nil }
+        return try? await Task.detached(operation: { try Parse.mapTile(d, e: e, n: n) }).value
     }
 
     func planWork() async -> PlanWorkData? {

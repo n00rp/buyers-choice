@@ -172,6 +172,92 @@ final class PoliceTests: XCTestCase {
     }
 }
 
+final class MapTests: XCTestCase {
+    private func marker(_ id: String, _ layer: MapLayer, _ e: Double, _ n: Double) -> MapMarker {
+        MapMarker(id: id, layer: layer, title: id, sub: "", m: Int(hypot(e, n)), e: e, n: n)
+    }
+
+    func testClustersByDistance() {
+        let m = [marker("a", .skola, 10, 0), marker("b", .butik, 40, 0), marker("c", .bygglov, 500, 0)]
+        let c = MapCluster.build(m, radius: 100)
+        XCTAssertEqual(c.map { $0.markers.count }, [2, 1])
+        XCTAssertEqual(c[0].e, 25, accuracy: 0.001)
+        XCTAssertEqual(c[0].group, .vardag)
+        XCTAssertEqual(c[0].spread, 15, accuracy: 0.001)
+        XCTAssertEqual(c[1].id, "c")
+        XCTAssertEqual(MapCluster.build(m, radius: 5).count, 3)
+        XCTAssertNil(MapCluster.build(m, radius: 1000)[0].group)
+    }
+
+    func testSelectedMarkerStandsAlone() {
+        let m = [marker("a", .skola, 10, 0), marker("b", .skola, 12, 0), marker("c", .skola, 14, 0)]
+        for id in ["a", "b", "c"] {
+            let c = MapCluster.build(m, radius: 100, selected: id)
+            XCTAssertEqual(c.count, 2)
+            XCTAssertTrue(c.contains { $0.id == id })
+        }
+    }
+
+    func testChoiceRemembersGroup() {
+        var x = MapChoice()
+        let all = MapLayer.allCases
+        XCTAssertFalse(x.isOn(.risk))
+        x.toggle(.risk, available: all)
+        XCTAssertTrue(x.on.isSuperset(of: [.oversvamning, .skyfall, .ebh]))
+        XCTAssertFalse(x.on.contains(.buller))
+        x.toggle(MapLayer.skyfall)
+        x.toggle(MapLayer.ebh)
+        x.toggle(.risk, available: all)
+        XCTAssertFalse(x.isOn(.risk))
+        x.toggle(.risk, available: all)
+        XCTAssertEqual(x.on.intersection(MapGroup.risk.layers), [.oversvamning])
+        // Finns inget av gruppens förval i kommunen slås det som finns på.
+        var y = MapChoice(on: [])
+        y.toggle(.risk, available: [.strandskydd])
+        XCTAssertEqual(y.on, [.strandskydd])
+    }
+
+    func testEveryLayerHasOneGroup() {
+        XCTAssertEqual(MapGroup.allCases.flatMap(\.layers).count, MapLayer.allCases.count)
+        XCTAssertEqual(Set(MapGroup.allCases.flatMap(\.layers)), Set(MapLayer.allCases))
+    }
+
+    func testTile() throws {
+        let json = #"""
+        {"o":[1000,2000],"l":{"buller":[["55–60 dBA","","",[[2,[0,0,100,0,100,100,0,100],[40,40,60,40,60,60,40,60]],[2,[3000,0,3100,0,3100,100]]]]],
+         "skyfall":[["","","",[[1,[0,-50,100,-50]]]]],
+         "ebh":[["Kemtvätt","riskklass 2","",[[0,[10,20]]]],["Långt bort","","",[[0,[3000,3000]]]]],"okänt":[["x","","",[[0,[1,1]]]]]}}
+        """#
+        let t = try Parse.mapTile(Data(json.utf8), e: 1050, n: 2050)
+        XCTAssertEqual(t.shapes.map(\.layer), [.buller, .ebh, .skyfall])
+        let b = t.shapes[0]
+        XCTAssertEqual(b.areas.count, 1)
+        XCTAssertTrue(b.contains(e: 1010, n: 2010))
+        XCTAssertFalse(b.contains(e: 1050, n: 2050), "Hålet räknas inte")
+        XCTAssertFalse(b.contains(e: 1200, n: 2010))
+        XCTAssertEqual(t.shapes[1].points, [[1010, 2020]])
+        XCTAssertEqual(t.shapes[2].lines, [[1000, 1950, 1100, 1950]])
+        XCTAssertEqual(MapTile.path(Kommun.all[0], e: 147119, n: 6396980), "karta/goteborg/58_2558.json")
+    }
+
+    func testAvailableLayers() throws {
+        let info = try Parse.mapInfo(Data(#"{"lager":{"ebh":{"titel":"Förorenad mark","text":"T","kalla":"K"}},"kommuner":{"goteborg":["ebh","buller"],"partille":["ebh"]}}"#.utf8))
+        XCTAssertEqual(info.layers["ebh"]?.title, "Förorenad mark")
+        let g = MapLayer.available(Kommun.all[0], info: info), p = MapLayer.available(Kommun.all[1], info: info)
+        XCTAssertTrue(g.contains(.buller) && g.contains(.parkering) && g.contains(.polis))
+        XCTAssertFalse(g.contains(.strandskydd))
+        XCTAssertTrue(p.contains(.ebh) && p.contains(.planarbete))
+        XCTAssertFalse(p.contains(.parkering) || p.contains(.buller))
+    }
+
+    func testMiddleOfLine() {
+        XCTAssertEqual(MapLayers.middle([[0, 0, 100, 50]])?.e, 50)
+        XCTAssertEqual(MapLayers.middle([[0, 0, 10, 5, 100, 50]])?.e, 10)
+        XCTAssertEqual(MapLayers.middle([[7, 8]])?.n, 8)
+        XCTAssertNil(MapLayers.middle([]))
+    }
+}
+
 final class ParkingTests: XCTestCase {
     private let json = #"""
     {"uppdaterad":"2026-12-28","kol":["typ","namn","platser","zon","kostnad","maxtid","villkor","stad","ovrigt","lage"],

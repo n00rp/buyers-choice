@@ -864,6 +864,7 @@ struct SourcesSection: View {
             ("Pågående planarbeten", "Göteborgs Stad, databasen för plan- och byggprojekt (planobygg)", "Varje morgon"),
             ("Bygglov", "Göteborgs Stads digitala anslagstavla, kungörelser om lov och förhandsbesked", "Varje morgon"),
             ("Polisens händelser", "Polisen, API över polisens händelser. Platsen är utläst ur texten", "Fyra gånger per dag"),
+            ("Översvämning, skyfall och buller på kartan", "Göteborgs Stad, översiktsplanen och miljöförvaltningens beräkning av trafikbuller 2023", "2026-12-29"),
             ("Parkering och städdagar", "Göteborgs Stad, stadsmiljöförvaltningen och Göteborgs Stads Parkering, Parkeringsplatser (CC0)", "Varje natt"),
             ("Skolor", "Skolverkets skolenhetsregister", "2026-11-25"),
             ("Förskolor", "Göteborgs Stad, Hitta förskolor", "2026-11-25"),
