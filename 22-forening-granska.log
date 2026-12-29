@@ -1,0 +1,13 @@
+[BC] Data klar: 112336 adresser, 5 kommuner
+[BC] uiOpen: öppnar Linnégatan 20 (52724)
+[BC] Rapport: laddar Linnégatan 20
+[BC] Karta: 0 markeringar i 0 grupper
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+[BC] Gatubild: finns
+2026-12-29 13:18:51.115 BuyersChoice[52797:137852] This NSLayoutConstraint is being configured with a constant that exceeds internal limits.  A smaller value will be substituted, but this problem should be fixed. Break on BOOL _NSLayoutConstraintNumberExceedsLimit(void) to debug.  This will be logged only once.  This may break in the future.
+[BC] Årsredovisning: 7 nyckeltal, 3 år
+[BC] Kommun laddad: Gävle, 32391 adresser
+[BC] Rapport: laddad, miljö ok
+[BC] Rapport: visas
+[BC] Kommun laddad: Borås, 32140 adresser
+[BC] Karta: 61 markeringar i 28 grupper

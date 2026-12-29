@@ -1,0 +1,11 @@
+[BC] Data klar: 112336 adresser, 5 kommuner
+[BC] uiOpen: öppnar Linnégatan 20 (52724)
+[BC] Rapport: laddar Linnégatan 20
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+[BC] Karta: 0 markeringar i 0 grupper
+[BC] Gatubild: finns
+2026-12-29 13:10:53.353 BuyersChoice[34139:94338] This NSLayoutConstraint is being configured with a constant that exceeds internal limits.  A smaller value will be substituted, but this problem should be fixed. Break on BOOL _NSLayoutConstraintNumberExceedsLimit(void) to debug.  This will be logged only once.  This may break in the future.
+[BC] Rapport: laddad, miljö ok
+[BC] Rapport: visas
+[BC] Karta: 61 markeringar i 37 grupper
+[BC] Karta: 61 markeringar i 37 grupper
