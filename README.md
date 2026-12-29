@@ -200,4 +200,4 @@ Ett naturligt nästa steg är ett hämtningsskript som laddar ned rådata från 
 
 ## Status
 
-Detta är en prototyp. Planbestämmelser är bara tolkade manuellt för exempeladressen. Pågående planarbete i Göteborg hämtas dagligen (se Bevakning). Bygglov och bostadsrättsföreningars årsredovisningar finns inte maskinläsbart och ingår inte ännu.
+Detta är en prototyp. Planbestämmelser är bara tolkade manuellt för exempeladressen. Pågående planarbete i Göteborg hämtas dagligen (se Bevakning). Bygglov i Göteborg läses dagligen från stadens digitala anslagstavla och visas i appen. Bostadsrättsföreningars årsredovisningar finns inte maskinläsbart.

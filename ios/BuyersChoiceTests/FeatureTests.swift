@@ -126,6 +126,127 @@ final class PlanWatchTests: XCTestCase {
     }
 }
 
+final class PoliceTests: XCTestCase {
+    private let json = #"""
+    {"uppdaterad":"2026-12-28","kol":["id","typ","tid","plats","x","y","r","lank"],"h":[
+     [5,"Brand","2026-12-28T11:11","Provgatan",1300,1400,50,"https://polisen.se/5"],
+     [4,"Rån, försök","2026-12-27T06:58","Testby",1000,2400,1500,"https://polisen.se/4"],
+     [3,"Trafikolycka","2026-12-26T10:00","Provgatan",1300,1400,50,"https://polisen.se/3"],
+     [2,"Stöld","2026-12-01T10:00","Provgatan",1300,1400,50,"http://polisen.se/2"],
+     [1,"Stöld","2026-12-27T10:00","Bortom",9000,9000,50,"https://polisen.se/1"],
+     [0,"Brand","2026-12-27T10:00",null,null,null,null,"https://polisen.se/0"]]}
+    """#
+    private let a = WatchedAddress(key: "A 1", label: "A 1", e: 1000, n: 1000)
+    private let today = Txt.ymd("20261228")!
+
+    func testNear() throws {
+        let d = try Parse.police(Data(json.utf8))
+        XCTAssertEqual(d.items.count, 5)
+        XCTAssertEqual(d.unplaced, 1)
+        XCTAssertEqual(d.since, "2026-12-01")
+        XCTAssertNil(d.items[3].url)
+        let address = Address(id: 0, label: "A 1", street: 0, kommun: 0, local: 0, nr: "1", e: 1000, n: 1000, plans: [])
+        let x = PoliceItem.near(address, data: d)
+        XCTAssertEqual(x.map(\.id), [5, 4, 3, 2])
+        XCTAssertEqual(x[0].distanceText, "ca 500 m")
+        XCTAssertEqual(x[1].distanceText, "I området")
+        XCTAssertEqual(x[0].event.timeText, "28 december 2026 kl. 11.11")
+        XCTAssertTrue(PoliceItem.near(address, data: nil).isEmpty)
+    }
+
+    func testHitsSkipTrafficOldAndSeen() throws {
+        let ev = try Parse.police(Data(json.utf8)).items
+        XCTAssertEqual(PoliceWatch.hits(ev, near: [a], seen: [], today: today).map(\.event.id), [5, 4])
+        XCTAssertEqual(PoliceWatch.hits(ev, near: [a], seen: [5], today: today).map(\.event.id), [4])
+        XCTAssertTrue(PoliceWatch.hits(ev, near: [], seen: [], today: today).isEmpty)
+    }
+
+    func testMessages() throws {
+        let ev = try Parse.police(Data(json.utf8)).items
+        let one = PoliceWatch.messages(PoliceWatch.hits(ev, near: [a], seen: [4], today: today))
+        XCTAssertEqual(one[0].title, "Polisen: Brand, Provgatan")
+        XCTAssertEqual(one[0].body, "Nära A 1, 28 december 2026 kl. 11.11.")
+        let two = PoliceWatch.messages(PoliceWatch.hits(ev, near: [a], seen: [], today: today))
+        XCTAssertEqual(two[0].title, "2 polishändelser nära A 1")
+        XCTAssertEqual(two[0].body, "Brand, Provgatan. Rån, försök, Testby.")
+    }
+}
+
+final class ParkingTests: XCTestCase {
+    private let json = #"""
+    {"uppdaterad":"2026-12-28","kol":["typ","namn","platser","zon","kostnad","maxtid","villkor","stad","ovrigt","lage"],
+     "regler":[["Tisdagar klockan 09.00 - 12.00 udda veckor.",[2,540,720,1,101,1231]],["Klockan 07.00 - 18.00.",null]],
+     "z":[["Provgatan",0,[[1000,1100,1100,1100]]],["Bortgatan",0,[[9000,9000,9100,9000]]]],
+     "p":[["avgift","Provgatan",10,"X4n","7 kr/tim","24 tim",null,0,null,[[1000,1050,1100,1050]]],
+          ["boende","Sidogatan",4,"X4",null,null,null,1,null,[[1300,1000,1300,1100]]],
+          ["tid","Torget",1,null,null,"30 min",null,null,null,[[1000,1200]]],
+          ["bolag","P-huset",null,null,null,null,null,null,"Öppet dygnet runt.",[[1000,5000]]]]}
+    """#
+    private let address = Address(id: 0, label: "Provgatan 2", street: 0, kommun: 0, local: 0, nr: "2", e: 1000, n: 1000, plans: [])
+
+    private func time(_ s: String) -> Date {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Europe/Stockholm")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.date(from: s)!
+    }
+
+    func testNear() throws {
+        let d = try Parse.parking(Data(json.utf8))
+        let p = ParkingNear(address, data: d)
+        XCTAssertEqual(p.zones.map(\.zone), ["X4n", "X4"])
+        XCTAssertEqual(p.zones[0].m, 50)
+        XCTAssertEqual(p.cleaning.map(\.street), ["Provgatan", "Sidogatan"])
+        XCTAssertEqual(p.cleaning[0].m, 50)
+        XCTAssertNil(p.cleaning[1].rule)
+        XCTAssertEqual(p.spots.map(\.spot.name), ["Provgatan", "Torget"])
+        XCTAssertEqual(p.spots[0].spot.priceText, "7 kr/tim")
+        XCTAssertEqual(p.spots[1].spot.priceText, "Ingen avgift")
+        XCTAssertEqual(p.spots[1].spot.details, "Högst 30 min. 1 plats.")
+        XCTAssertTrue(d.has(street: "Provgatan", rule: d.cleaning[0].rule!))
+        XCTAssertFalse(d.has(street: "Torget", rule: d.cleaning[0].rule!))
+    }
+
+    func testDistanceToLine() {
+        XCTAssertEqual(ParkingData.distance([[0, 0, 100, 0]], e: 50, n: 30), 30, accuracy: 0.001)
+        XCTAssertEqual(ParkingData.distance([[0, 0, 100, 0]], e: 130, n: 40), 50, accuracy: 0.001)
+        XCTAssertEqual(ParkingData.distance([[0, 0]], e: 3, n: 4), 5, accuracy: 0.001)
+    }
+
+    func testOddWeeksOverNewYear() {
+        // 2026 har 53 veckor, så vecka 53 och vecka 1 är båda udda.
+        let r = CleaningRule(weekday: 2, start: 540, end: 720, weeks: 1, from: 101, to: 1231)
+        let x = r.next(3, after: time("2026-12-28 20:00"))
+        XCTAssertEqual(x.map(\.start), [time("2026-12-29 09:00"), time("2027-01-05 09:00"), time("2027-01-19 09:00")])
+        XCTAssertEqual(r.text(x[0]), "tisdag 29 december kl. 09.00–12.00")
+        XCTAssertEqual(r.next(1, after: time("2026-12-29 11:00"))[0].start, time("2026-12-29 09:00"))
+        XCTAssertEqual(r.next(1, after: time("2026-12-29 12:00"))[0].start, time("2027-01-05 09:00"))
+    }
+
+    func testSeason() {
+        let winter = CleaningRule(weekday: 1, start: 540, end: 720, weeks: 2, from: 1001, to: 430)
+        XCTAssertEqual(winter.next(1, after: time("2026-12-28 20:00"))[0].start, time("2027-01-11 09:00"))
+        XCTAssertEqual(winter.next(1, after: time("2027-05-01 08:00"))[0].start, time("2027-10-04 09:00"))
+        let spring = CleaningRule(weekday: 2, start: 540, end: 720, weeks: 0, from: 315, to: 430)
+        XCTAssertEqual(spring.next(1, after: time("2026-12-28 20:00"))[0].start, time("2027-03-16 09:00"))
+    }
+
+    func testRemindersTheDayBefore() {
+        let r = CleaningRule(weekday: 3, start: 120, end: 420, weeks: 0, from: 101, to: 1231)
+        let x = CleaningReminder(street: "Provgatan", text: "Onsdagar", rule: r, address: "Provgatan 2")
+        // Kvällen före klockan 20 är det för sent för den första.
+        XCTAssertEqual(x.planned(2, now: time("2026-12-29 20:00")).map(\.fire), [time("2027-01-05 18:00"), time("2027-01-12 18:00")])
+        let p = x.planned(1, now: time("2026-12-28 20:00"))
+        XCTAssertEqual(p[0].fire, time("2026-12-29 18:00"))
+        XCTAssertEqual(p[0].title, "Städdag i morgon: Provgatan")
+        XCTAssertEqual(p[0].body, "Parkering är förbjuden onsdag 30 december kl. 02.00–07.00. Skylten på gatan gäller.")
+        XCTAssertEqual(CleaningWatch.plan([x, x], now: time("2026-12-28 20:00")).count, CleaningWatch.maxPending)
+        // Över sommartiden 28 mars 2027 är klockslaget detsamma.
+        XCTAssertEqual(x.planned(1, now: time("2027-03-29 08:00"))[0].fire, time("2027-03-30 18:00"))
+    }
+}
+
 final class ViewingTests: XCTestCase {
     func testSummary() {
         let q = [Question(id: "a", text: "Fråga ett?", detail: ""), Question(id: "b", text: "Fråga två?", detail: "")]

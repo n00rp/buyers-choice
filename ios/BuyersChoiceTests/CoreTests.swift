@@ -210,3 +210,48 @@ final class ParseTests: XCTestCase {
         XCTAssertNil(r.radon)
     }
 }
+
+final class PermitTests: XCTestCase {
+    private let json = #"""
+    {"uppdaterad":"2026-12-28","lankar":{"ansokan":"https://goteborg.se/a","beslut":"https://goteborg.se/b"},
+     "kol":["dnr","status","atgard","fastighet","adress","x","y","ungefar","beslut","datum","svar","upp","ner"],"b":[
+     ["SBN 1","beslut","Bygglov för nybyggnad av garage","Testet 1:1","Provvägen 1",1060,1080,false,"Bygglov med startbesked, bifall","2026-12-17",null,"2026-12-28","2027-02-01"],
+     ["SBN 2","ansokan","Bygglov för tillbyggnad","Testet 2:2","",1000,1300,true,null,null,"2027-01-15","2026-12-23","2027-01-16"],
+     ["SBN 3","beslut","Marklov för trädfällning","TESTET 9:9","Provvägen 9",9000,9000,false,null,null,null,"2026-12-01","2027-01-05"],
+     ["SBN 4","beslut","Bygglov utan läge","Testet 3:3","",null,null,false,null,null,null,"2026-11-24","2026-12-29"]]}
+    """#
+    private let address = Address(id: 0, label: "Provvägen 2", street: 0, kommun: 0, local: 0, nr: "2", e: 1000, n: 1000, plans: [])
+
+    func testNearSortsOwnPropertyFirst() throws {
+        let d = try Parse.permits(Data(json.utf8))
+        XCTAssertEqual(d.items.count, 3)
+        XCTAssertEqual(d.decisionsURL?.absoluteString, "https://goteborg.se/b")
+        XCTAssertEqual(PermitItem.near(address, fastighet: nil, data: d).map(\.id), ["SBN 1", "SBN 2"])
+        let own = PermitItem.near(address, fastighet: "Testet 9:9", data: d)
+        XCTAssertEqual(own.map(\.id), ["SBN 3", "SBN 1", "SBN 2"])
+        XCTAssertEqual(own[0].distanceText, "På fastigheten")
+        XCTAssertEqual(own[1].distanceText, "100 m")
+        XCTAssertEqual(own[2].distanceText, "ca 300 m")
+        XCTAssertTrue(PermitItem.near(address, fastighet: nil, data: nil).isEmpty)
+    }
+
+    func testStatusAndDates() throws {
+        let i = PermitItem.near(address, fastighet: "Testet 9:9", data: try Parse.permits(Data(json.utf8)))
+        XCTAssertEqual(i[1].statusText, "Beviljat 17 december 2026")
+        XCTAssertEqual(i[0].statusText, "Beslut, anslagen 1 december 2026")
+        XCTAssertEqual(i[2].statusText, "Ansökan, anslagen 23 december 2026")
+        XCTAssertEqual(i[2].place, "Testet 2:2")
+        let day = { Txt.ymd($0)! }
+        XCTAssertEqual(i[2].openUntil(today: day("20270115")), "15 januari 2027")
+        XCTAssertNil(i[2].openUntil(today: day("20270116")))
+        XCTAssertNil(i[1].openUntil(today: day("20261228")))
+        XCTAssertTrue(i[1].isPosted(today: day("20270131")))
+        XCTAssertFalse(i[1].isPosted(today: day("20270201")))
+    }
+
+    func testQuestionOnlyForClosePermits() throws {
+        let d = try Parse.permits(Data(json.utf8))
+        XCTAssertEqual(PermitItem.question(PermitItem.near(address, fastighet: nil, data: d))?.text, "Vet säljaren något om bygglovsärendet vid Provvägen 1?")
+        XCTAssertNil(PermitItem.question(PermitItem.near(address, fastighet: nil, data: d).filter { $0.id == "SBN 2" }))
+    }
+}

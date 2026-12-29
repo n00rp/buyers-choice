@@ -8,6 +8,10 @@ final class ReportModel {
     var row: EnvRow?
     var future: FutureData?
     var work: PlanWorkData?
+    var permits: PermitData?
+    var police: PoliceData?
+    var parking: ParkingNear?
+    var parkingUpdated: String?
     var layers: [Layer] = []
     var loading = true
     var failed = false
@@ -21,11 +25,18 @@ final class ReportModel {
         let e = try? await store.env(for: address)
         let f = try? await store.future(for: address)
         let pw: PlanWorkData? = store.kommun(address).visarPlanarbete ? await store.planWork() : nil
+        let bl: PermitData? = store.kommun(address).visarBygglov ? await store.permits() : nil
+        let po: PoliceData? = store.kommun(address).visarPolis ? await store.police() : nil
+        let pa: ParkingData? = store.kommun(address).visarParkering ? await store.parking() : nil
         let ly = await store.layers(for: address)
         meta = e?.0
         row = e?.1
         future = f
         work = pw
+        permits = bl
+        police = po
+        parking = pa.map { ParkingNear(address, data: $0) }
+        parkingUpdated = pa?.updated
         layers = ly
         failed = e == nil
         loading = false
@@ -37,6 +48,8 @@ final class ReportModel {
     }
 
     func workItems() -> [PlanWorkItem] { PlanWorkItem.near(address, data: work) }
+
+    func permitItems() -> [PermitItem] { PermitItem.near(address, fastighet: row?.fastighet, data: permits) }
 
     /// Lagren som texter, grupperade som i rapporten (t.ex. "Vatten och mark").
     func layerFacts() -> [(grupp: String, facts: [LayerFact])] {
@@ -54,7 +67,7 @@ final class ReportModel {
 }
 
 enum ReportSection: String, CaseIterable, Identifiable {
-    case oversikt, fastighet, forening, kostnad, miljo, omradet, service, restid, sol, fragor, kallor
+    case oversikt, fastighet, forening, kostnad, miljo, omradet, polis, service, parkering, restid, sol, fragor, kallor
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -64,7 +77,9 @@ enum ReportSection: String, CaseIterable, Identifiable {
         case .kostnad: return "Boendekostnad"
         case .miljo: return "Miljö och risk"
         case .omradet: return "Planer i området"
+        case .polis: return "Polisens händelser"
         case .service: return "Närservice"
+        case .parkering: return "Parkering"
         case .restid: return "Restider"
         case .sol: return "Solläge"
         case .fragor: return "Frågor till visningen"
@@ -154,8 +169,16 @@ struct ReportView: View {
                         .id(ReportSection.miljo)
                     AreaSection(model: model)
                         .id(ReportSection.omradet)
+                    if K.visarPolis {
+                        PoliceSection(model: model)
+                            .id(ReportSection.polis)
+                    }
                     ServiceSection(address: a)
                         .id(ReportSection.service)
+                    if K.visarParkering {
+                        ParkingSection(model: model)
+                            .id(ReportSection.parkering)
+                    }
                     TravelSection(address: a)
                         .id(ReportSection.restid)
                     SunSection(address: a)
@@ -236,6 +259,8 @@ struct ReportView: View {
         ReportSection.allCases.filter { s in
             switch s {
             case .forening: return showsBrf(a)
+            case .polis: return store.kommun(a).visarPolis
+            case .parkering: return store.kommun(a).visarParkering
             case .kostnad: return user.form(a.key) != .hyresratt
             default: return true
             }

@@ -99,12 +99,18 @@ enum PlanWatch {
 
     static func turnOff() {
         d.set(false, forKey: "bc-watch-on")
+        cancelIfUnused()
+    }
+
+    /// Bakgrundskontrollen delas med polishändelserna och städdagarna och stoppas när alla är avstängda.
+    static func cancelIfUnused() {
+        guard !isOn, !PoliceWatch.isOn, CleaningWatch.reminders.isEmpty else { return }
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskID)
     }
 
     /// Ber iOS att väcka appen. När det sker avgör iOS, oftast någon gång per dygn.
     static func schedule() {
-        guard isOn else { return }
+        guard isOn || PoliceWatch.isOn || !CleaningWatch.reminders.isEmpty else { return }
         let r = BGAppRefreshTaskRequest(identifier: taskID)
         r.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
         do { try BGTaskScheduler.shared.submit(r) } catch { Log.write("Notiser: kunde inte schemaläggas (\(error))") }

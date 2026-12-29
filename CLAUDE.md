@@ -69,12 +69,14 @@ Externa länkar från tidigare arbete:
 ## Vad som återstår
 
 - **Pågående detaljplaner** hämtas sedan 2026-11-27 dagligen ur stadens projektdatabas (planobygg.nsf) av `scripts/bevakning/hamta.py` och visas under Bevakning och i grundrapporten under Planer i området (inom 1,5 km). Se `docs/bevakning.md`. Planbesked och startplan i nämndhandlingar ingår inte.
-- **Bevakning med mejl:** GitHub Actions skickar via SMTP till bevakningar i hemligheten `BEVAKNINGAR`. Självanmälan i portalen saknas (kräver backend). Bygglov saknas som öppen källa.
+- **Bevakning med mejl:** GitHub Actions skickar via SMTP till bevakningar i hemligheten `BEVAKNINGAR`. Självanmälan i portalen saknas (kräver backend). Bygglov ingår inte i mejlen.
 - **Skred, jordart och jorddjup** finns hos SGU (maps3.sgu.se) och SGI (mapsext.sgi.se), men bara som WMS för visning (WFS avstängd). Att fråga dem per adress för 100 000 adresser är inte ett godkänt datauttag. Nästa steg är SGU:s nedladdningsbara öppna data (jordarter, jorddjupsmodell, förutsättningar för skred), som räknas mot adresserna lokalt.
 - **Badplatser** är pausade av Martin. De kräver en gratis app-nyckel från data.goteborg.se.
 - **Taxeringsvärde** är inte öppna data. Användaren fyller i det själv för att räkna fram fastighetsavgiften.
 - Planbestämmelser är bara tolkade för exempeladressen.
 - Linjer per hållplats räknas fram ur linjesträckningar (`scripts/build_linjer.py`, inom 45 m), inte tidtabeller, så en linje som kör förbi utan att stanna kan komma med.
 - Ett hämtningsskript som laddar ned rådata, så att hela datakedjan kan köras om med ett kommando.
-- Bygglov ingår inte ännu.
+- **Bygglov (2026-12-28):** `scripts/bevakning/bygglov.py` läser Göteborgs digitala anslagstavla varje dag (Martins godkännande) till `portal/bevakning/bygglov.json`, och appen visar ärenden inom 500 m (`Permits.swift`). Övriga kommuner återstår.
+- **Polisens händelser (2026-12-28):** `scripts/bevakning/polis.py` hämtar polisens öppna API fyra gånger per dag till `portal/bevakning/polis.json`. Platsen läses ut ur texten, polisens text sparas inte. Appen visar händelser nära adressen och kan ge notiser (`Police.swift`). Bara Göteborg.
+- **Parkering och städdagar (2026-12-28):** `scripts/bevakning/parkering.py` hämtar stadens parkeringstjänst varje natt (hemligheten `GBG_APPID`) till `portal/bevakning/parkering.json`. Appen visar boendeparkering, städdagar med påminnelse och parkeringar inom 400 m (`Parking.swift`). Bara Göteborg.
 - **Föreningens ekonomi** (vyn `#forening`, under Bostaden) bygger på att användaren själv fyller i uppgifter ur årsredovisningen, eftersom den inte är öppna data. Inmatningen sparas i localStorage per adress (`bc-brf:<adress>`). Knappen "Fyll i exempelvärden" ger påhittade värden som märks som exempel. Att läsa in årsredovisningen automatiskt (t.ex. uppladdad PDF eller Bolagsverkets API för digitalt inlämnade årsredovisningar) återstår. Från räkenskapsår som börjar 2025-01-01 ska alla föreningar lämna in till Bolagsverket, men på papper, så de finns inte i Bolagsverkets öppna data (kontrollerat 2026-12-24). Planen är att köparen delar PDF:en till appen, som läser den i telefonen.

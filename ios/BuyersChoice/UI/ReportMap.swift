@@ -37,9 +37,17 @@ struct MapLayers {
         let coordinate: CLLocationCoordinate2D
     }
 
+    /// Bygglovsärende nära adressen, som en punkt.
+    struct Lov: Identifiable {
+        var id: String { "b:" + item.id }
+        let item: PermitItem
+        let coordinate: CLLocationCoordinate2D
+    }
+
     var points: [Point] = []
     var shapes: [Shape] = []
     var works: [Work] = []
+    var permits: [Lov] = []
 
     @MainActor
     init(model: ReportModel, store: DataStore, compact: Bool = false) {
@@ -57,6 +65,7 @@ struct MapLayers {
         if K.has(.stops) { add(store.nearby(S.stops, to: a, limit: lim, within: r)) { _ in "Hållplats" } }
         if !compact {
             works = model.workItems().filter { $0.m <= r }.map { Work(item: $0, coordinate: Sweref.toWGS84(e: $0.work.e, n: $0.work.n)) }
+            permits = model.permitItems().filter { $0.m <= r }.map { Lov(item: $0, coordinate: Sweref.toWGS84(e: $0.permit.e, n: $0.permit.n)) }
         }
 
         guard let row = model.row, let fut = model.future else { return }
@@ -151,6 +160,13 @@ struct ReportMapView: View {
                     .annotationTitles(selected == w.id ? .visible : .hidden)
                     .tag(w.id)
                 }
+                ForEach(layers.permits) { b in
+                    Annotation(b.item.place, coordinate: b.coordinate, anchor: .center) {
+                        PermitBadge(selected: selected == b.id)
+                    }
+                    .annotationTitles(selected == b.id ? .visible : .hidden)
+                    .tag(b.id)
+                }
                 ForEach(layers.points) { p in
                     Annotation(p.name, coordinate: p.coordinate, anchor: .center) {
                         PoiDot(kind: p.kind, selected: selected == p.id)
@@ -179,6 +195,7 @@ struct ReportMapView: View {
             // Flytta kartan så att det valda hamnar ovanför rutan med sammanfattningen.
             guard interactive, let id, let layers else { return }
             let c = layers.shapes.first { $0.id == id }.flatMap { $0.points.first ?? $0.anchor } ?? layers.works.first { $0.id == id }?.coordinate
+                ?? layers.permits.first { $0.id == id }?.coordinate
             guard let c else { return }
             withAnimation(.easeInOut(duration: 0.35)) {
                 position = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: c.latitude - 0.0045, longitude: c.longitude),
@@ -196,6 +213,7 @@ struct ReportMapView: View {
         }
         // Tryck på en markering hanteras av kartan själv.
         if layers.points.contains(where: { near($0.coordinate, 22) }) || layers.works.contains(where: { near($0.coordinate, 22) })
+            || layers.permits.contains(where: { near($0.coordinate, 22) })
             || layers.shapes.contains(where: { s in (s.points.first ?? (s.points.isEmpty ? s.anchor : nil)).map { near($0, 22) } ?? false }) {
             return nil
         }
@@ -263,6 +281,21 @@ struct WorkBadge: View {
     }
 }
 
+/// Markering för ett bygglovsärende.
+struct PermitBadge: View {
+    var selected = false
+    var body: some View {
+        Image(systemName: "house.fill")
+            .font(.system(size: selected ? 12 : 10, weight: .semibold))
+            .foregroundStyle(selected ? Color.white : Theme.accent)
+            .frame(width: selected ? 28 : 22, height: selected ? 28 : 22)
+            .background(selected ? Theme.accent : Color.white, in: Circle())
+            .overlay(Circle().stroke(Theme.accent, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+            .accessibilityLabel("Bygglov")
+    }
+}
+
 struct PoiDot: View {
     let kind: Place.Kind
     var selected = false
@@ -293,6 +326,7 @@ struct MapLegend: View {
                 item(kommun.has(.planarbete) ? "Planarbete" : "Planarbete i Göteborg", WorkBadge(building: false).scaleEffect(0.7).frame(width: 16, height: 16))
                 item("Pågående bygge", WorkBadge(building: true).scaleEffect(0.7).frame(width: 16, height: 16))
             }
+            if kommun.visarBygglov { item("Bygglov", PermitBadge().scaleEffect(0.7).frame(width: 16, height: 16)) }
             item(kommun.has(.op) ? "Planerat enligt översiktsplanen" : kommun.lazy ? "Planer och projekt" : "Samhällsbyggnadsprojekt",
                  RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.future, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 12, height: 12))
         }
@@ -338,6 +372,7 @@ struct FullMapView: View {
         let sel = layers.points.first { $0.id == selected }
         let selShape = layers.shapes.first { $0.id == selected }
         let selWork = layers.works.first { $0.id == selected }
+        let selPermit = layers.permits.first { $0.id == selected }
         ZStack(alignment: .top) {
             ReportMapView(model: model, interactive: true, selected: $selected)
                 .ignoresSafeArea()
@@ -369,11 +404,14 @@ struct FullMapView: View {
                 } else if let w = selWork {
                     Capped { PlanWorkRow(item: w.item, phases: model.work?.phases ?? [:], compact: true).id(w.id) }
                     Hairline()
-                } else if sel == nil, !layers.shapes.isEmpty || !layers.works.isEmpty {
+                } else if let b = selPermit, let data = model.permits {
+                    Capped { PermitRow(item: b.item, data: data, compact: true).id(b.id) }
+                    Hairline()
+                } else if sel == nil, !layers.shapes.isEmpty || !layers.works.isEmpty || !layers.permits.isEmpty {
                     Text("Tryck på ett planerat område eller en markering för att läsa mer.")
                         .font(BCFont.small).foregroundStyle(Theme.muted)
                 }
-                if selShape == nil && selWork == nil { MapLegend(kommun: K) }
+                if selShape == nil && selWork == nil && selPermit == nil { MapLegend(kommun: K) }
                 SourceText("Karta från Apple Maps. Avstånd fågelvägen från adresspunkten. Streckade ytor och linjer är ungefärliga.")
             }
             .padding(16)
@@ -387,11 +425,11 @@ struct FullMapView: View {
         })
         .sheet(item: $safari) { SafariView(url: $0).ignoresSafeArea() }
         .task {
-            // Skärmbildsskriptet kan välja en plan på kartan: -uiMap shape eller -uiMap work
+            // Skärmbildsskriptet kan välja en plan på kartan: -uiMap shape, work eller bygglov
             guard let m = UserDefaults.standard.string(forKey: "uiMap") else { return }
             try? await Task.sleep(for: .milliseconds(600))
             let layers = MapLayers(model: model, store: store)
-            selected = m == "work" ? layers.works.first?.id : layers.shapes.first?.id
+            selected = m == "work" ? layers.works.first?.id : m == "bygglov" ? layers.permits.first?.id : layers.shapes.first?.id
         }
     }
 }
