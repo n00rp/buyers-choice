@@ -14,6 +14,7 @@ struct ParkingSection: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Parkering", lead: "Parkering på gatan och i stadens parkeringsbolag inom 400 m från adressen, fågelvägen. Skylten på platsen gäller alltid.")
             if let p = model.parking {
+                Card { CarCard(address: model.address) }.id("bilen")
                 zones(p.zones)
                 cleaning(p.cleaning)
                 spots(p.spots)

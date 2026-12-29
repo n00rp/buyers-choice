@@ -10,6 +10,7 @@ struct BuyersChoiceApp: App {
     init() {
         // Måste vara satt innan appen har startat, annars tappas trycket på notisen som öppnade den.
         UNUserNotificationCenter.current().delegate = NotificationHandler.shared
+        CarWatch.register()
         let nav = UINavigationBarAppearance()
         nav.configureWithTransparentBackground()
         nav.backgroundColor = UIColor(Theme.bg)
@@ -35,15 +36,17 @@ struct BuyersChoiceApp: App {
                 .tint(Theme.accent)
                 .task { await store.load() }
                 .onChange(of: phase) { _, p in
-                    if p == .active { Task { await PlanWatch.check(); await PoliceWatch.check(); await CleaningWatch.check() } }
+                    if p == .active { Task { await PlanWatch.check(); await PermitWatch.check(); await PoliceWatch.check(); await CleaningWatch.check(); await CarWatch.shared.check() } }
                     if p == .background { PlanWatch.schedule() }
                 }
         }
         .backgroundTask(.appRefresh(PlanWatch.taskID)) {
             PlanWatch.schedule()
             await PlanWatch.check()
+            await PermitWatch.check()
             await PoliceWatch.check()
             await CleaningWatch.check()
+            await CarWatch.shared.check()
         }
     }
 }

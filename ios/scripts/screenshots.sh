@@ -83,4 +83,7 @@ shot 41-karta-buller 16 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("buller")
 shot 42-karta-allt 18 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("planerat", "planarbete", "bygglov", "skola", "forskola", "butik", "hallplats", "parkering", "boende", "stad", "polis", "oversvamning", "skyfall", "buller", "ebh", "strandskydd", "ri_kultur")'
 shot 43-karta-filter 16 -uiOpen "Linnégatan 20" -uiMap filter
 shot 44-karta-boras 18 -uiOpen "Borås:Brodalsgatan 17E" -uiMap ja -bc-karta '("ebh", "strandskydd", "planerat", "skola")'
+shot 45-bilen 12 -uiOpen "Linnégatan 20" -uiSection bilen -uiBil star
+shot 46-bilen-valj 14 -uiOpen "Linnégatan 20" -uiSection bilen -uiBil valj
+shot 47-karta-allt-vantan 40 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("planerat", "planarbete", "bygglov", "skola", "forskola", "butik", "hallplats", "parkering", "boende", "stad", "polis", "oversvamning", "skyfall", "buller", "ebh", "strandskydd", "ri_kultur")'
 shot 31-sparade 8 -uiTab saved -bc-saved '("Linnégatan 20", "Eriksbergstorget 1")'

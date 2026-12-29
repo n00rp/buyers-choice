@@ -82,6 +82,18 @@ struct PermitItem: Identifiable {
         return Txt.date(d, year: true)
     }
 
+    /// Sista dag för grannar att överklaga ett beviljat lov, om den inte har passerat. Staden anger fyra veckor från
+    /// att beslutet har anslagits.
+    func appealUntil(today: Date = Date()) -> String? {
+        let cal = Calendar(identifier: .gregorian)
+        guard status == "Beviljat", let posted = Txt.ymd(permit.upp.replacingOccurrences(of: "-", with: "")),
+              let last = cal.date(byAdding: .day, value: 28, to: posted), cal.startOfDay(for: today) <= last else { return nil }
+        return Txt.date(last, year: true)
+    }
+
+    /// Stadens sida om hur man överklagar.
+    static let appealURL = URL(string: "https://goteborg.se/wps/portal/start/bygga-bo-och-leva-hallbart/bygga-riva-och-forandra/att-ta-del-av-beslut-och-overklaga-beslut")!
+
     /// Anslaget sitter fortfarande uppe hos staden, så länken dit leder rätt.
     func isPosted(today: Date = Date()) -> Bool {
         guard let d = Txt.ymd(permit.ner?.replacingOccurrences(of: "-", with: "")) else { return false }

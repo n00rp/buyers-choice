@@ -12,6 +12,14 @@ struct WatchEvent: Decodable, Equatable, Identifiable {
     let datum: String
     let x: Double?
     let y: Double?
+    var fas: String? = nil
+
+    /// Vad den som berörs behöver veta för att kunna påverka planen, enligt stadens beskrivning av planprocessen.
+    var advice: String? {
+        if typ == "synpunkter" { return "\(text) Lämna dem i tid om du vill kunna överklaga planen senare." }
+        guard typ == "nytt_skede", fas == "antagande" else { return nil }
+        return "Har du lämnat synpunkter i tid kan du överklaga inom tre veckor från att beslutet om antagande har publicerats."
+    }
 
     var title: String {
         switch typ {
@@ -79,7 +87,7 @@ enum PlanWatch {
         return order.map { key in
             let g = groups[key]!, first = g[0]
             if g.count == 1 {
-                return (key, "\(first.event.title) nära \(first.address.label)", "\(first.event.rubrik), \(Txt.dist(first.m)) bort.")
+                return (key, "\(first.event.title) nära \(first.address.label)", "\(first.event.rubrik), \(Txt.dist(first.m)) bort." + (first.event.advice.map { " " + $0 } ?? ""))
             }
             return (key, "\(g.count) nyheter nära \(first.address.label)", g.prefix(3).map(\.event.rubrik).joined(separator: ". ") + ".")
         }
@@ -102,15 +110,15 @@ enum PlanWatch {
         cancelIfUnused()
     }
 
-    /// Bakgrundskontrollen delas med polishändelserna och städdagarna och stoppas när alla är avstängda.
+    /// Bakgrundskontrollen delas med bygglov, polishändelser, städdagar och bilen och stoppas när alla är avstängda.
     static func cancelIfUnused() {
-        guard !isOn, !PoliceWatch.isOn, CleaningWatch.reminders.isEmpty else { return }
+        guard !isOn, !PoliceWatch.isOn, !PermitWatch.isOn, CleaningWatch.reminders.isEmpty, CarWatch.stored == nil else { return }
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskID)
     }
 
     /// Ber iOS att väcka appen. När det sker avgör iOS, oftast någon gång per dygn.
     static func schedule() {
-        guard isOn || PoliceWatch.isOn || !CleaningWatch.reminders.isEmpty else { return }
+        guard isOn || PoliceWatch.isOn || PermitWatch.isOn || !CleaningWatch.reminders.isEmpty || CarWatch.stored != nil else { return }
         let r = BGAppRefreshTaskRequest(identifier: taskID)
         r.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
         do { try BGTaskScheduler.shared.submit(r) } catch { Log.write("Notiser: kunde inte schemaläggas (\(error))") }
@@ -141,6 +149,13 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationHandler()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        if response.actionIdentifier == CarWatch.movedAction {
+            Task { @MainActor in
+                await CarWatch.shared.moved()
+                done()
+            }
+            return
+        }
         let key = response.notification.request.content.userInfo["adress"] as? String
         DispatchQueue.main.async {
             MainActor.assumeIsolated { AppRouter.shared.openKey = key }

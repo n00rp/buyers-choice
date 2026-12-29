@@ -145,16 +145,24 @@ struct WatchCard: View {
     @Environment(DataStore.self) private var store
     @Environment(UserStore.self) private var user
     @State private var on = PlanWatch.isOn
+    @State private var permits = PermitWatch.isOn
     @State private var police = PoliceWatch.isOn
     @State private var denied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding(get: { on }, set: { change($0) })) {
-                Text("Notiser om planer i närheten").font(BCFont.semibold(16)).foregroundStyle(Theme.text)
+                Text("Notiser om detaljplaner").font(BCFont.semibold(16)).foregroundStyle(Theme.text)
             }
             .tint(Theme.accent)
-            Text("Få veta när ett planarbete startar, byter skede eller öppnar för synpunkter inom 1 km från en sparad adress. Finns för adresser i Göteborg och Partille.")
+            Text("Få veta när ett planarbete inom 1 km från en sparad adress startar, byter skede eller öppnar för synpunkter. För att kunna överklaga en plan behöver du ha lämnat synpunkter i tid. Finns för adresser i Göteborg och Partille.")
+                .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Hairline().padding(.vertical, 6)
+            Toggle(isOn: Binding(get: { permits }, set: { changePermits($0) })) {
+                Text("Notiser om bygglov hos grannar").font(BCFont.semibold(16)).foregroundStyle(Theme.text)
+            }
+            .tint(Theme.accent)
+            Text("Få veta när någon söker eller får bygglov inom 300 m från en sparad adress, och sista dagen att lämna synpunkter eller överklaga. Finns för Göteborg.")
                 .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Hairline().padding(.vertical, 6)
             Toggle(isOn: Binding(get: { police }, set: { changePolice($0) })) {
@@ -164,12 +172,14 @@ struct WatchCard: View {
             Text("Få veta när polisen har publicerat en händelse inom 1 km från en sparad adress, eller i samma stadsdel. Finns för Göteborg. Olyckor och trafikärenden ger ingen notis, och händelser där polisen inte nämner någon plats kommer inte med.")
                 .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Hairline().padding(.vertical, 6)
+            CarCard()
+            Hairline().padding(.vertical, 6)
             CleaningReminderList()
             if denied {
                 Text("Notiser är avstängda för Buyers Choice.").font(BCFont.small).foregroundStyle(Theme.text)
                 if let u = URL(string: UIApplication.openNotificationSettingsURLString) { Link("Öppna Inställningar", destination: u).font(BCFont.semibold(14)) }
             }
-            SourceText("Källa: Göteborgs Stads databas för plan- och byggprojekt, som läses varje morgon, och Polisens öppna data, som läses fyra gånger per dag. Telefonen kontrollerar själv dina sparade adresser, oftast någon gång per dygn. iOS avgör när, och öppnar du sällan appen kan det dröja längre.")
+            SourceText("Källa: Göteborgs Stads databas för plan- och byggprojekt och digitala anslagstavla, som läses varje morgon, och Polisens öppna data, som läses fyra gånger per dag. Några planarbeten och bygglov saknar läge hos staden och ger ingen notis. Telefonen kontrollerar själv dina sparade adresser, oftast någon gång per dygn. iOS avgör när, och öppnar du sällan appen kan det dröja längre.")
         }
     }
 
@@ -180,6 +190,16 @@ struct WatchCard: View {
         Task {
             PlanWatch.watched = user.watched(store)
             if !(await PlanWatch.turnOn()) { on = false; denied = true }
+        }
+    }
+
+    private func changePermits(_ v: Bool) {
+        permits = v
+        denied = false
+        guard v else { PermitWatch.turnOff(); return }
+        Task {
+            PlanWatch.watched = user.watched(store)
+            if !(await PermitWatch.turnOn()) { permits = false; denied = true }
         }
     }
 

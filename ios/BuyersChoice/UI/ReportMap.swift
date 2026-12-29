@@ -756,7 +756,7 @@ struct FullMapView: View {
                 if let r = c.rule, let next = r.next(1).first {
                     Text("Nästa: \(r.text(next))").font(BCFont.body(15)).foregroundStyle(Theme.text)
                 }
-                Text("Påminnelsen slås på under Parkering i rapporten.").font(BCFont.small).foregroundStyle(Theme.muted)
+                if let r = c.rule { ParkHereButton(cleaning: c, rule: r, address: model.address.key).padding(.top, 6) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if let t = layers.tile[m.id] {

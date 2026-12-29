@@ -64,7 +64,7 @@ targets:
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [se.buyerschoice.app.bevakning]
         NSCameraUsageDescription: Kameran används för att fota sidor i en årsredovisning och för foton under visningen. Bilderna stannar i telefonen.
-        NSLocationWhenInUseUsageDescription: Din position används bara för att hitta adressen närmast dig. Den sparas inte och skickas inte vidare.
+        NSLocationWhenInUseUsageDescription: Din position används bara för att hitta adressen eller gatan närmast dig. Den sparas inte och skickas inte vidare.
   BuyersChoiceTests:
     type: bundle.unit-test
     platform: iOS
