@@ -315,8 +315,10 @@ enum Parse {
                 var areas: [[[Double]]] = [], lines: [[Double]] = [], points: [[Double]] = []
                 for f in forms {
                     guard let f = f as? [Any], let kind = int(at(f, 0)) else { continue }
-                    let rings: [[Double]] = f.dropFirst().map { ring in
-                        (ring as? [Any] ?? []).enumerated().map { (double($1) ?? 0) + o[$0 % 2] }
+                    let rings: [[Double]] = f.dropFirst().map { ring -> [Double] in
+                        var out: [Double] = []
+                        for (k, v) in (ring as? [Any] ?? []).enumerated() { out.append((double(v) ?? 0) + o[k % 2]) }
+                        return out
                     }
                     guard let first = rings.first, first.count >= 2 else { continue }
                     let xs = stride(from: 0, to: first.count - 1, by: 2).map { first[$0] }

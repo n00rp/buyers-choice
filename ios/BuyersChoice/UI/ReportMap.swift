@@ -246,7 +246,9 @@ struct MapLayers {
             }
             // Markeringen sitter mitt i den första ytan, på den längsta linjen eller i punkten.
             if let p = polys.first, !p.isEmpty {
-                point = [p.reduce(0) { $0 + ($1.first ?? 0) } / Double(p.count), p.reduce(0) { $0 + ($1.last ?? 0) } / Double(p.count)]
+                var e = 0.0, n = 0.0
+                for q in p where q.count >= 2 { e += q[0]; n += q[1] }
+                point = [e / Double(p.count), n / Double(p.count)]
             } else if let l = lines.max(by: { $0.count < $1.count }), !l.isEmpty {
                 point = l[l.count / 2]
             }

@@ -193,8 +193,10 @@ struct MapCluster: Identifiable, Equatable {
                 groups.append([x])
             }
         }
-        return groups.map { g in
-            MapCluster(markers: g, e: g.map(\.e).reduce(0, +) / Double(g.count), n: g.map(\.n).reduce(0, +) / Double(g.count))
+        return groups.map { g -> MapCluster in
+            var e = 0.0, n = 0.0
+            for x in g { e += x.e; n += x.n }
+            return MapCluster(markers: g, e: e / Double(g.count), n: n / Double(g.count))
         }
     }
 }
