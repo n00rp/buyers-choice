@@ -96,8 +96,9 @@ jobs:
     name: Ladda upp till TestFlight
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.testflight
-    runs-on: macos-15
-    timeout-minutes: 40
+    # Intel-Mac även här, arm64-kön gjorde att uppladdningen avbröts.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: ios

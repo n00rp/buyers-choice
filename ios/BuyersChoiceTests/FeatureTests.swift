@@ -122,7 +122,40 @@ final class PlanWatchTests: XCTestCase {
         XCTAssertEqual(m[0].title, "2 nyheter nära A 1")
         XCTAssertEqual(m[0].body, "Bostäder. Skola.")
         XCTAssertEqual(m[1].title, "Öppet för synpunkter nära B 2")
-        XCTAssertEqual(m[1].body, "Park, 100 m bort.")
+        XCTAssertEqual(m[1].body, "Park, 100 m bort. t Lämna dem i tid om du vill kunna överklaga planen senare.")
+    }
+}
+
+final class PermitWatchTests: XCTestCase {
+    private let home = WatchedAddress(key: "A 1", label: "A 1", e: 1000, n: 1000)
+    private let today = Txt.ymd("20261229")!
+
+    private func permit(_ dnr: String, application: Bool = false, m: Double, upp: String = "2026-12-28", svar: String? = nil) -> Permit {
+        Permit(dnr: dnr, isApplication: application, atgard: "Bygglov för garage", fastighet: "Prov 1:1", adress: "Provgatan 2",
+               e: 1000 + m, n: 1000, ungefar: false, beslut: application ? nil : "Bygglov, bifall", datum: nil, svar: svar, upp: upp, ner: nil)
+    }
+
+    func testHits() {
+        let list = [permit("1", m: 100), permit("2", m: 400), permit("3", m: 50, upp: "2026-11-20"), permit("4", application: true, m: 200)]
+        XCTAssertEqual(PermitWatch.hits(list, near: [home], seen: [], today: today).map(\.item.id), ["1", "4"])
+        // En ansökan som användaren redan har fått veta om hindrar inte notisen om beslutet.
+        XCTAssertEqual(PermitWatch.hits(list, near: [home], seen: ["1|ansokan", "4|ansokan"], today: today).map(\.item.id), ["1"])
+    }
+
+    func testMessages() {
+        let two = [permit("1", m: 100), permit("4", application: true, m: 200, svar: "2027-01-15")]
+        let m = PermitWatch.messages(PermitWatch.hits(two, near: [home], seen: [], today: today), today: today)
+        XCTAssertEqual(m.map(\.title), ["Beviljat lov nära A 1", "Ny ansökan nära A 1"])
+        XCTAssertEqual(m[0].body, "Bygglov för garage, Provgatan 2, 100 m bort. Den som berörs kan överklaga till och med 25 januari 2027.")
+        XCTAssertEqual(m[1].body, "Bygglov för garage, Provgatan 2, 200 m bort. Berörda grannar kan lämna synpunkter till och med 15 januari 2027.")
+        let many = PermitWatch.messages(PermitWatch.hits(two + [permit("5", m: 10)], near: [home], seen: [], today: today), today: today)
+        XCTAssertEqual(many.map(\.title), ["3 bygglovsärenden nära A 1"])
+    }
+
+    func testAppeal() {
+        let x = PermitItem(permit: permit("1", m: 1), m: 1, sameProperty: false)
+        XCTAssertEqual(x.appealUntil(today: Txt.ymd("20270125")!), "25 januari 2027")
+        XCTAssertNil(x.appealUntil(today: Txt.ymd("20270126")!))
     }
 }
 
@@ -169,6 +202,91 @@ final class PoliceTests: XCTestCase {
         let two = PoliceWatch.messages(PoliceWatch.hits(ev, near: [a], seen: [], today: today))
         XCTAssertEqual(two[0].title, "2 polishändelser nära A 1")
         XCTAssertEqual(two[0].body, "Brand, Provgatan. Rån, försök, Testby.")
+    }
+}
+
+final class MapTests: XCTestCase {
+    private func marker(_ id: String, _ layer: MapLayer, _ e: Double, _ n: Double) -> MapMarker {
+        MapMarker(id: id, layer: layer, title: id, sub: "", m: Int(hypot(e, n)), e: e, n: n)
+    }
+
+    func testClustersByDistance() {
+        let m = [marker("a", .skola, 10, 0), marker("b", .butik, 40, 0), marker("c", .bygglov, 500, 0)]
+        let c = MapCluster.build(m, radius: 100)
+        XCTAssertEqual(c.map { $0.markers.count }, [2, 1])
+        XCTAssertEqual(c[0].e, 25, accuracy: 0.001)
+        XCTAssertEqual(c[0].group, .vardag)
+        XCTAssertEqual(c[0].spread, 15, accuracy: 0.001)
+        XCTAssertEqual(c[1].id, "c")
+        XCTAssertEqual(MapCluster.build(m, radius: 5).count, 3)
+        XCTAssertNil(MapCluster.build(m, radius: 1000)[0].group)
+    }
+
+    func testSelectedMarkerStandsAlone() {
+        let m = [marker("a", .skola, 10, 0), marker("b", .skola, 12, 0), marker("c", .skola, 14, 0)]
+        for id in ["a", "b", "c"] {
+            let c = MapCluster.build(m, radius: 100, selected: id)
+            XCTAssertEqual(c.count, 2)
+            XCTAssertTrue(c.contains { $0.id == id })
+        }
+    }
+
+    func testChoiceRemembersGroup() {
+        var x = MapChoice()
+        XCTAssertEqual(MapGroup.allCases.filter { x.isOn($0) }, [.bygge], "Bara en grupp från början")
+        let all = MapLayer.allCases
+        XCTAssertFalse(x.isOn(.risk))
+        x.toggle(.risk, available: all)
+        XCTAssertEqual(x.on.intersection(MapGroup.risk.layers), [.oversvamning, .skyfall])
+        x.toggle(MapLayer.skyfall)
+        x.toggle(.risk, available: all)
+        XCTAssertFalse(x.isOn(.risk))
+        x.toggle(.risk, available: all)
+        XCTAssertEqual(x.on.intersection(MapGroup.risk.layers), [.oversvamning])
+        // Finns inget av gruppens förval i kommunen slås det som finns på.
+        var y = MapChoice(on: [])
+        y.toggle(.risk, available: [.strandskydd])
+        XCTAssertEqual(y.on, [.strandskydd])
+    }
+
+    func testEveryLayerHasOneGroup() {
+        XCTAssertEqual(MapGroup.allCases.flatMap(\.layers).count, MapLayer.allCases.count)
+        XCTAssertEqual(Set(MapGroup.allCases.flatMap(\.layers)), Set(MapLayer.allCases))
+    }
+
+    func testTile() throws {
+        let json = #"""
+        {"o":[1000,2000],"l":{"buller":[["55–60 dBA","","",[[2,[0,0,100,0,100,100,0,100],[40,40,60,40,60,60,40,60]],[2,[3000,0,3100,0,3100,100]]]]],
+         "skyfall":[["","","",[[1,[0,-50,100,-50]]]]],
+         "ebh":[["Kemtvätt","riskklass 2","",[[0,[10,20]]]],["Långt bort","","",[[0,[3000,3000]]]]],"okänt":[["x","","",[[0,[1,1]]]]]}}
+        """#
+        let t = try Parse.mapTile(Data(json.utf8), e: 1050, n: 2050)
+        XCTAssertEqual(t.shapes.map(\.layer), [.buller, .ebh, .skyfall])
+        let b = t.shapes[0]
+        XCTAssertEqual(b.areas.count, 1)
+        XCTAssertTrue(b.contains(e: 1010, n: 2010))
+        XCTAssertFalse(b.contains(e: 1050, n: 2050), "Hålet räknas inte")
+        XCTAssertFalse(b.contains(e: 1200, n: 2010))
+        XCTAssertEqual(t.shapes[1].points, [[1010, 2020]])
+        XCTAssertEqual(t.shapes[2].lines, [[1000, 1950, 1100, 1950]])
+        XCTAssertEqual(MapTile.path(Kommun.all[0], e: 147119, n: 6396980), "karta/goteborg/58_2558.json")
+    }
+
+    func testAvailableLayers() throws {
+        let info = try Parse.mapInfo(Data(#"{"lager":{"ebh":{"titel":"Förorenad mark","text":"T","kalla":"K"}},"kommuner":{"goteborg":["ebh","buller"],"partille":["ebh"]}}"#.utf8))
+        XCTAssertEqual(info.layers["ebh"]?.title, "Förorenad mark")
+        let g = MapLayer.available(Kommun.all[0], info: info), p = MapLayer.available(Kommun.all[1], info: info)
+        XCTAssertTrue(g.contains(.buller) && g.contains(.parkering) && g.contains(.polis))
+        XCTAssertFalse(g.contains(.strandskydd))
+        XCTAssertTrue(p.contains(.ebh) && p.contains(.planarbete))
+        XCTAssertFalse(p.contains(.parkering) || p.contains(.buller))
+    }
+
+    func testMiddleOfLine() {
+        XCTAssertEqual(MapLayers.middle([[0, 0, 100, 50]])?.e, 50)
+        XCTAssertEqual(MapLayers.middle([[0, 0, 10, 5, 100, 50]])?.e, 10)
+        XCTAssertEqual(MapLayers.middle([[7, 8]])?.n, 8)
+        XCTAssertNil(MapLayers.middle([]))
     }
 }
 
@@ -230,6 +348,44 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(winter.next(1, after: time("2027-05-01 08:00"))[0].start, time("2027-10-04 09:00"))
         let spring = CleaningRule(weekday: 2, start: 540, end: 720, weeks: 0, from: 315, to: 430)
         XCTAssertEqual(spring.next(1, after: time("2026-12-28 20:00"))[0].start, time("2027-03-16 09:00"))
+    }
+
+    func testParkedCar() {
+        let day = CleaningRule(weekday: 3, start: 480, end: 600, weeks: 0, from: 101, to: 1231)
+        let car = ParkedCar(street: "Provgatan", text: "Onsdagar", rule: day, since: time("2026-12-28 20:00"))
+        let a = car.alerts(now: time("2026-12-28 20:00"))
+        XCTAssertEqual(a.map(\.fire), [time("2026-12-29 18:00"), time("2026-12-30 07:00")])
+        XCTAssertEqual(a[0].title, "Flytta bilen före kl. 08.00 i morgon")
+        XCTAssertEqual(a[1].title, "Flytta bilen före kl. 08.00")
+        XCTAssertEqual(a[1].body, "Städdag på Provgatan onsdag 30 december kl. 08.00–10.00. Skylten på gatan gäller.")
+        // Parkerar man på kvällen före, efter kl. 18, återstår bara den sista.
+        XCTAssertEqual(car.alerts(now: time("2026-12-29 19:00")).map(\.id), ["bil-sist"])
+        XCTAssertTrue(car.alerts(now: time("2026-12-30 07:30")).isEmpty)
+        // Städning på natten: sista notisen kommer kvällen före.
+        let night = CleaningRule(weekday: 3, start: 120, end: 420, weeks: 0, from: 101, to: 1231)
+        let b = ParkedCar(street: "Provgatan", text: "Onsdagar", rule: night, since: time("2026-12-28 20:00")).alerts(now: time("2026-12-28 20:00"))
+        XCTAssertEqual(b.map(\.fire), [time("2026-12-29 18:00"), time("2026-12-29 21:00")])
+        XCTAssertEqual(night.moveText(car.cleaning!), "onsdag 30 december kl. 02.00")
+    }
+
+    func testCarReplacesReminder() {
+        let r = CleaningRule(weekday: 3, start: 480, end: 600, weeks: 0, from: 101, to: 1231)
+        let list = [CleaningReminder(street: "Provgatan", text: "Onsdagar", rule: r, address: "")]
+        let now = time("2026-12-28 20:00")
+        let car = ParkedCar(street: "Provgatan", text: "Onsdagar", rule: r, since: now)
+        XCTAssertEqual(CleaningWatch.plan(list, car: nil, now: now)[0].fire, time("2026-12-29 18:00"))
+        XCTAssertEqual(CleaningWatch.plan(list, car: car, now: now)[0].fire, time("2027-01-05 18:00"))
+        let other = ParkedCar(street: "Bortgatan", text: "Onsdagar", rule: r, since: now)
+        XCTAssertEqual(CleaningWatch.plan(list, car: other, now: now)[0].fire, time("2026-12-29 18:00"))
+    }
+
+    func testStreets() throws {
+        let d = try Parse.parking(Data(json.utf8))
+        XCTAssertEqual(d.streets(matching: "prov").map(\.street), ["Provgatan"])
+        XCTAssertEqual(d.streets(matching: "BORT").map(\.street), ["Bortgatan"])
+        XCTAssertTrue(d.streets(matching: "p").isEmpty)
+        XCTAssertEqual(d.streets(e: 1050, n: 1055, radius: 60).map(\.street), ["Provgatan"])
+        XCTAssertEqual(d.streets(e: 1050, n: 1055, radius: 60)[0].m, 5)
     }
 
     func testRemindersTheDayBefore() {

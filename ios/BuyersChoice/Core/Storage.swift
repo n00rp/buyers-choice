@@ -18,6 +18,15 @@ final class UserStore {
     private var viewings: [String: Viewing] = [:]
     private var facings: [String: Int] = [:]
     private(set) var places: [TravelPlace] = []
+    /// Lagren som visas på kartan.
+    var map: MapChoice {
+        get { mapChoice }
+        set {
+            if newValue.on != mapChoice.on { d.set(newValue.on.map(\.rawValue).sorted(), forKey: "bc-karta") }
+            mapChoice = newValue
+        }
+    }
+    private var mapChoice = MapChoice()
 
     init() {
         saved = d.stringArray(forKey: "bc-saved") ?? []
@@ -29,6 +38,7 @@ final class UserStore {
         costs = read("bc-kostnad") ?? [:]
         viewings = read("bc-visning") ?? [:]
         places = read("bc-platser") ?? []
+        if let on = d.stringArray(forKey: "bc-karta") { mapChoice = MapChoice(on: Set(on.compactMap(MapLayer.init(rawValue:)))) }
         facings = d.dictionary(forKey: "bc-sol") as? [String: Int] ?? [:]
     }
 

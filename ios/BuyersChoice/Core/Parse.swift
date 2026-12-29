@@ -291,6 +291,53 @@ enum Parse {
         return PoliceData(updated: str(d["uppdaterad"]), items: items, unplaced: rows.count - items.count)
     }
 
+    // MARK: Kartrutor
+
+    static func mapInfo(_ data: Data) throws -> MapInfo {
+        guard let d = try json(data) as? [String: Any], let l = d["lager"] as? [String: Any] else { throw DataError.format("karta/lager.json") }
+        let layers = l.compactMapValues { any -> MapInfo.Item? in
+            guard let o = any as? [String: Any], let t = str(o["titel"]) else { return nil }
+            return MapInfo.Item(title: t, text: str(o["text"]) ?? "", source: str(o["kalla"]) ?? "")
+        }
+        let k = (d["kommuner"] as? [String: Any] ?? [:]).mapValues { ($0 as? [Any] ?? []).compactMap { str($0) } }
+        return MapInfo(layers: layers, kommuner: k)
+    }
+
+    /// Formerna i en kartruta som når in i cirkelns ruta runt (e, n).
+    static func mapTile(_ data: Data, e: Double, n: Double, radius: Double = MapTile.radius) throws -> MapTile {
+        guard let d = try json(data) as? [String: Any], let o = (d["o"] as? [Any])?.compactMap({ double($0) }), o.count == 2,
+              let l = d["l"] as? [String: Any] else { throw DataError.format("karta") }
+        var out: [TileShape] = []
+        for (key, any) in l.sorted(by: { $0.key < $1.key }) {
+            guard let layer = MapLayer(rawValue: key), let rows = any as? [Any] else { continue }
+            for (i, row) in rows.enumerated() {
+                guard let r = row as? [Any], let forms = at(r, 3) as? [Any] else { continue }
+                var areas: [[[Double]]] = [], lines: [[Double]] = [], points: [[Double]] = []
+                for f in forms {
+                    guard let f = f as? [Any], let kind = int(at(f, 0)) else { continue }
+                    let rings: [[Double]] = f.dropFirst().map { ring -> [Double] in
+                        var out: [Double] = []
+                        for (k, v) in (ring as? [Any] ?? []).enumerated() { out.append((double(v) ?? 0) + o[k % 2]) }
+                        return out
+                    }
+                    guard let first = rings.first, first.count >= 2 else { continue }
+                    let xs = stride(from: 0, to: first.count - 1, by: 2).map { first[$0] }
+                    let ys = stride(from: 1, to: first.count, by: 2).map { first[$0] }
+                    guard xs.max()! >= e - radius, xs.min()! <= e + radius, ys.max()! >= n - radius, ys.min()! <= n + radius else { continue }
+                    switch kind {
+                    case 0: points.append(first)
+                    case 1: lines.append(first)
+                    default: areas.append(rings)
+                    }
+                }
+                if areas.isEmpty && lines.isEmpty && points.isEmpty { continue }
+                out.append(TileShape(id: "t:\(key):\(i)", layer: layer, name: str(at(r, 0)) ?? "", detail: str(at(r, 1)) ?? "",
+                                     link: httpsURL(at(r, 2)), areas: areas, lines: lines, points: points))
+            }
+        }
+        return MapTile(shapes: out)
+    }
+
     // MARK: Parkering
 
     static func parking(_ data: Data) throws -> ParkingData {

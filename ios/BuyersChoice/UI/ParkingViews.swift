@@ -14,6 +14,7 @@ struct ParkingSection: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Parkering", lead: "Parkering på gatan och i stadens parkeringsbolag inom 400 m från adressen, fågelvägen. Skylten på platsen gäller alltid.")
             if let p = model.parking {
+                Card { CarCard(address: model.address) }.id("bilen")
                 zones(p.zones)
                 cleaning(p.cleaning)
                 spots(p.spots)
@@ -153,6 +154,8 @@ struct ParkingSection: View {
 
 struct ParkingRow: View {
     let item: ParkingNear.Spot
+    /// Utan luft runt om, för rutan på kartan.
+    var compact = false
 
     var body: some View {
         let s = item.spot
@@ -168,7 +171,7 @@ struct ParkingRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(compact ? 0 : 16)
         .accessibilityElement(children: .combine)
     }
 }

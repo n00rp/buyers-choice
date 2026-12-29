@@ -53,13 +53,21 @@ struct CleaningRule: Codable, Equatable {
 
     private static func clock(_ m: Int) -> String { String(format: "%02d.%02d", m / 60, m % 60) }
 
+    var startText: String { CleaningRule.clock(start) }
+    var endText: String { CleaningRule.clock(end) }
+
     var hours: String { "\(CleaningRule.clock(start))–\(CleaningRule.clock(end))" }
 
     /// "tisdag 29 december kl. 09.00–12.00"
-    func text(_ i: DateInterval) -> String {
+    func text(_ i: DateInterval) -> String { "\(day(i)) kl. \(hours)" }
+
+    /// "tisdag 29 december kl. 09.00"
+    func moveText(_ i: DateInterval) -> String { "\(day(i)) kl. \(startText)" }
+
+    private func day(_ i: DateInterval) -> String {
         let c = CleaningRule.calendar.dateComponents([.year, .month, .day], from: i.start)
         let date = Txt.ymd(String(format: "%04d%02d%02d", c.year ?? 0, c.month ?? 1, c.day ?? 1)).map { Txt.date($0, year: false) } ?? ""
-        return "\(CleaningRule.days[(weekday - 1) % 7]) \(date) kl. \(hours)"
+        return "\(CleaningRule.days[(weekday - 1) % 7]) \(date)"
     }
 }
 
@@ -141,6 +149,8 @@ struct ParkingNear {
         let text: String
         let rule: CleaningRule?
         let m: Int
+        /// Alla sträckor på gatan med samma städtid, den närmaste först.
+        var lines: [[Double]] = []
         var id: String { street + "|" + text }
     }
     struct Spot: Identifiable { let spot: ParkingSpot; let m: Int; var id: Int { spot.id } }
@@ -158,27 +168,16 @@ struct ParkingNear {
             return d <= ParkingNear.radius ? Int(d.rounded()) : nil
         }
         var z: [String: Zone] = [:]
-        var c: [String: Cleaning] = [:]
-        func add(_ street: String, _ i: Int, _ m: Int) {
-            guard data.cleaning.indices.contains(i) else { return }
-            let x = Cleaning(street: street, text: data.cleaning[i].text, rule: data.cleaning[i].rule, m: m)
-            if let old = c[x.id], old.m <= m { return }
-            c[x.id] = x
-        }
         for s in data.spots {
             guard let d = m(s.lines) else { continue }
             if let zone = s.zone {
                 let old = z[zone]?.m ?? Int.max
                 if d < old { z[zone] = Zone(zone: zone, street: s.name, m: d) }
             }
-            if let i = s.cleaning { add(s.name, i, d) }
             if s.kind != .boende { spots.append(Spot(spot: s, m: d)) }
         }
-        for s in data.zones {
-            if let d = m(s.lines) { add(s.street, s.cleaning, d) }
-        }
         zones = z.values.sorted { ($0.m, $0.zone) < ($1.m, $1.zone) }
-        cleaning = c.values.sorted { ($0.m, $0.id) < ($1.m, $1.id) }
+        cleaning = data.streets(e: a.e, n: a.n, radius: ParkingNear.radius)
         spots.sort { ($0.m, $0.id) < ($1.m, $1.id) }
     }
 }
@@ -239,20 +238,31 @@ enum CleaningWatch {
         PlanWatch.cancelIfUnused()
     }
 
-    private static func reschedule() async {
+    /// Ett klockslag i svensk tid, oavsett var telefonen är.
+    static func trigger(_ fire: Date) -> UNCalendarNotificationTrigger {
+        var when = CleaningRule.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+        when.timeZone = CleaningRule.calendar.timeZone
+        when.calendar = Calendar(identifier: .gregorian)
+        return UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
+    }
+
+    /// Bilen påminner själv om sin städdag, så samma dag ska inte ge två notiser.
+    static func plan(_ list: [CleaningReminder], car: ParkedCar?, now: Date = Date()) -> [CleaningReminder.Planned] {
+        guard let car, let c = car.cleaning else { return plan(list, now: now) }
+        return plan(list, now: now).filter { $0.id != "stad-\(car.street)|\(car.text)-\(Int(c.start.timeIntervalSince1970))" }
+    }
+
+    static func reschedule() async {
         let center = UNUserNotificationCenter.current()
         let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("stad-") }
         center.removePendingNotificationRequests(withIdentifiers: old)
-        for p in plan(reminders) {
+        for p in plan(reminders, car: CarWatch.stored) {
             let c = UNMutableNotificationContent()
             c.title = p.title
             c.body = p.body
             c.sound = .default
             c.userInfo = ["adress": p.address]
-            var when = CleaningRule.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: p.fire)
-            when.timeZone = CleaningRule.calendar.timeZone
-            when.calendar = Calendar(identifier: .gregorian)
-            try? await center.add(UNNotificationRequest(identifier: p.id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+            try? await center.add(UNNotificationRequest(identifier: p.id, content: c, trigger: trigger(p.fire)))
         }
     }
 

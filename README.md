@@ -152,6 +152,7 @@ Allt kommer från öppna tjänster utan nyckel. Fullständig kartläggning med v
 | Adresser | Göteborgs Stad, adress-WFS (`opengeodata.goteborg.se/services/adresser/wfs/v1`), CC0 |
 | Gällande planer och planhandlingar | Stadsbyggnadskontoret, `geodata-external.sbk.goteborg.se/services/planer-v3` och `/dokument/` |
 | Fastighetsgränser och beteckningar | Stadsbyggnadskontoret, `sbf-extern-fastighetsgrans-v1` (WMS GetFeatureInfo) |
+| Kartans ytor: översvämning, skyfall, buller, förorenad mark, strandskydd, riksintressen | Göteborgs Stad och Länsstyrelserna, byggs av `scripts/kartlager.py` till `portal/karta/` |
 | Översiktsplan, framtida förändringar, skyfall, översvämning, radon, förorenad mark | Göteborgs Stad, översiktsplan (`services.sbk.goteborg.se/oversiktsplan-v4`) |
 | Vägtrafikbuller, luft (NO₂, PM10) | Miljöförvaltningen, `geoserverextern.miljoforvaltningen.goteborg.se` |
 | Hållplatser | Trafikkontoret, `open.geodata.tkgbg.se/wfs` |

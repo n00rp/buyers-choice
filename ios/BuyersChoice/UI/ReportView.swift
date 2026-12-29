@@ -12,6 +12,10 @@ final class ReportModel {
     var police: PoliceData?
     var parking: ParkingNear?
     var parkingUpdated: String?
+    var parkingData: ParkingData?
+    var mapInfo: MapInfo?
+    var mapTile: MapTile?
+    var mapTileFailed = false
     var layers: [Layer] = []
     var loading = true
     var failed = false
@@ -29,6 +33,7 @@ final class ReportModel {
         let po: PoliceData? = store.kommun(address).visarPolis ? await store.police() : nil
         let pa: ParkingData? = store.kommun(address).visarParkering ? await store.parking() : nil
         let ly = await store.layers(for: address)
+        let mi = await store.mapInfo()
         meta = e?.0
         row = e?.1
         future = f
@@ -37,9 +42,19 @@ final class ReportModel {
         police = po
         parking = pa.map { ParkingNear(address, data: $0) }
         parkingUpdated = pa?.updated
+        parkingData = pa
+        mapInfo = mi
         layers = ly
         failed = e == nil
         loading = false
+    }
+
+    /// Kartrutan hämtas först när något av dess lager visas.
+    func loadMapTile(_ store: DataStore) async {
+        guard mapTile == nil else { return }
+        let t = await store.mapTile(for: address)
+        if mapTile == nil { mapTile = t }
+        mapTileFailed = mapTile == nil
     }
 
     func futureItems(_ K: Kommun) -> [FutureItem] {
@@ -94,6 +109,7 @@ struct ReportView: View {
     @Environment(UserStore.self) private var user
     @State private var model: ReportModel?
     @State private var showMap = false
+    @State private var mapLayers: MapLayers?
     @State private var safari: URL?
     @State private var reportInfo = false
 
@@ -130,7 +146,9 @@ struct ReportView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    ReportMapView(model: model, interactive: false)
+                    // Den lilla kartan ritas inte medan den stora ligger ovanpå.
+                    ReportMapView(model: model, layers: showMap ? nil : mapLayers, interactive: false)
+                        .modifier(MapLoader(model: model, layers: $mapLayers))
                         .frame(height: 300)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                         .overlay(alignment: .bottomTrailing) {

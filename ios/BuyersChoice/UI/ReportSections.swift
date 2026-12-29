@@ -494,6 +494,10 @@ struct PermitRow: View {
                     detail("Fastighet", p.fastighet)
                     if let b = p.beslut { detail("Beslut", b) }
                     if let until { detail("Synpunkter", "Berörda grannar kan lämna synpunkter till och med \(until).") }
+                    if let last = item.appealUntil() {
+                        detail("Överklaga", "Den som berörs av beslutet kan överklaga inom fyra veckor från att det anslogs, till och med \(last). Överklagandet lämnas till Stadsbyggnadsförvaltningen.")
+                        Link(destination: PermitItem.appealURL) { Label("Så överklagar du", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14))
+                    }
                     detail("Diarienummer", "\(p.dnr). Uppge numret till Stadsbyggnadsförvaltningen för att få se handlingarna.")
                     if p.ungefar { detail("Läge", "Ungefärligt, mitten av fastighetens adresser.") }
                     if item.isPosted(), let u = p.isApplication ? data.applicationsURL : data.decisionsURL {
@@ -550,6 +554,9 @@ struct PlanWorkRow: View {
                     detail("Typ", w.slag)
                     detail("Skede", w.steg.isEmpty ? (phases[w.fas] ?? w.fas) : w.steg)
                     if let sy { detail("Synpunkter", sy.text) }
+                    if ["samrad", "granskning"].contains(w.fas) {
+                        detail("Överklaga", "Du behöver ha lämnat synpunkter senast under granskningen för att kunna överklaga planen när den har antagits.")
+                    }
                     detail("Avstånd", "\(Txt.dist(item.m)) från adresspunkten" + (w.ungefar ? ". Läget är ungefärligt, uppskattat från en gatuadress i projektets namn" : ""))
                     if let u = w.lank { Link(destination: u) { Label("Projektsidan på goteborg.se", systemImage: "arrow.up.right.square") }.font(BCFont.semibold(14)) }
                 }
@@ -864,6 +871,7 @@ struct SourcesSection: View {
             ("Pågående planarbeten", "Göteborgs Stad, databasen för plan- och byggprojekt (planobygg)", "Varje morgon"),
             ("Bygglov", "Göteborgs Stads digitala anslagstavla, kungörelser om lov och förhandsbesked", "Varje morgon"),
             ("Polisens händelser", "Polisen, API över polisens händelser. Platsen är utläst ur texten", "Fyra gånger per dag"),
+            ("Översvämning, skyfall och buller på kartan", "Göteborgs Stad, översiktsplanen och miljöförvaltningens beräkning av trafikbuller 2023", "2026-12-29"),
             ("Parkering och städdagar", "Göteborgs Stad, stadsmiljöförvaltningen och Göteborgs Stads Parkering, Parkeringsplatser (CC0)", "Varje natt"),
             ("Skolor", "Skolverkets skolenhetsregister", "2026-11-25"),
             ("Förskolor", "Göteborgs Stad, Hitta förskolor", "2026-11-25"),

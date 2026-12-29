@@ -43,7 +43,8 @@ Bygglov finns inte som öppna data. Staden kungör dem på sin [digitala anslags
 - Läget kommer från adressen i anslaget, annars från adresser med samma fastighetsbeteckning. Första dagen saknade 20 av 252 anslag läge, främst nya fastigheter utan adress. De sparas men visas inte.
 - Bara uppgifter om ärendet sparas (diarienummer, åtgärd, fastighet, adress, beslut och datum).
 - Om sidan ändras så att anslagen inte går att tolka avbryts skriptet utan att skriva över filen, och arbetsflödet blir rött.
-- Appen visar ärenden inom 500 m under Planer i området. De ingår inte i mejlen eller notiserna.
+- Appen visar ärenden inom 500 m under Planer i området. De ingår inte i mejlen.
+- Notiser (`PermitWatch.swift`) ges för nya ansökningar och beslut inom 300 m från en sparad adress. Sista dagen att överklaga räknas som fyra veckor från att beslutet anslogs, enligt [stadens sida](https://goteborg.se/wps/portal/start/bygga-bo-och-leva-hallbart/bygga-riva-och-forandra/att-ta-del-av-beslut-och-overklaga-beslut). Notisen om en plan som är öppen för synpunkter säger att de behövs för att kunna överklaga senare, enligt [stadens beskrivning av planprocessen](https://goteborg.se/wps/portal/start/goteborg-vaxer/sa-planeras-staden/detaljplanering/detaljplaneprocessen).
 
 ## Polisens händelser
 
@@ -65,6 +66,7 @@ Tester: `python3 -m unittest discover -s scripts/bevakning`
 - Städtiderna är text ("tisdagar klockan 09.00 - 12.00 udda veckor"). Skriptet gör om dem till regler som appen räknar datum från. Text som inte går att tolka visas som den är, utan påminnelse. Veckonumren följer ISO 8601.
 - Tjänstens egna datum (`currentPeriodStart`) används inte. De är svensk tid men märkta som UTC.
 - Zonens bokstav är området och siffran taxan. Ett n betyder parkering för boende på natten.
+- **Här står bilen** (`ParkedCar.swift`): användaren väljer gatan med positionen, i kartan eller genom att söka. Notiserna kommer kl. 18 dagen före och en timme innan städningen börjar. Börjar den före kl. 7 kommer den sista kl. 21 kvällen före. Bilen glöms när städningen är över eller när användaren trycker på Bilen är flyttad.
 - Appen (`Parking.swift`) visar allt inom 400 m och påminner kl. 18 dagen före. Påminnelserna schemaläggs i telefonen. Om staden ändrar en tid tas påminnelsen bort och användaren får en notis.
 
 ## Sätta igång mejlen
@@ -99,4 +101,4 @@ I GitHub kan arbetsflödet **Bevakning** köras för hand (Actions › Bevakning
 ## Nästa steg
 
 - Självanmälan i portalen, med bekräftelse och avanmälan via länk. Kräver en liten backend.
-- Bygglov i mejl och notiser, och i fler kommuner. Borås, Gävle, Helsingborg och Partille har också digitala anslagstavlor.
+- Bygglov i mejl, och i fler kommuner. Borås, Gävle, Helsingborg och Partille har också digitala anslagstavlor.

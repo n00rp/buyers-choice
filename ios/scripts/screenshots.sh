@@ -76,4 +76,14 @@ shot 34-polis 12 -uiOpen "Linnégatan 20" -uiSection polis
 shot 35-parkering 12 -uiOpen "Linnégatan 20" -uiSection parkering
 shot 36-staddagar 12 -uiOpen "Linnégatan 20" -uiSection stad
 shot 37-parkeringar 12 -uiOpen "Linnégatan 20" -uiSection parkeringar
+shot 38-karta-standard 14 -uiOpen "Linnégatan 20" -uiMap ja
+shot 39-karta-parkering 14 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("parkering", "boende", "stad")'
+shot 40-karta-risk 16 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("oversvamning", "skyfall", "ebh")'
+shot 41-karta-buller 16 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("buller")'
+shot 42-karta-allt 18 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("planerat", "planarbete", "bygglov", "skola", "forskola", "butik", "hallplats", "parkering", "boende", "stad", "polis", "oversvamning", "skyfall", "buller", "ebh", "strandskydd", "ri_kultur")'
+shot 43-karta-filter 16 -uiOpen "Linnégatan 20" -uiMap filter
+shot 44-karta-boras 18 -uiOpen "Borås:Brodalsgatan 17E" -uiMap ja -bc-karta '("ebh", "strandskydd", "planerat", "skola")'
+shot 45-bilen 12 -uiOpen "Linnégatan 20" -uiSection bilen -uiBil star
+shot 46-bilen-valj 14 -uiOpen "Linnégatan 20" -uiSection bilen -uiBil valj
+shot 47-karta-allt-vantan 40 -uiOpen "Linnégatan 20" -uiMap ja -bc-karta '("planerat", "planarbete", "bygglov", "skola", "forskola", "butik", "hallplats", "parkering", "boende", "stad", "polis", "oversvamning", "skyfall", "buller", "ebh", "strandskydd", "ri_kultur")'
 shot 31-sparade 8 -uiTab saved -bc-saved '("Linnégatan 20", "Eriksbergstorget 1")'
