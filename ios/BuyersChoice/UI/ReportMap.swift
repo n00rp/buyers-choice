@@ -194,6 +194,8 @@ struct MapLayers {
             let d = ParkingData.distance(lines, e: a.e, n: a.n)
             return d <= ParkingNear.radius ? Int(d.rounded()) : nil
         }
+        // En markering per zon och gata räcker, på den närmaste platsen.
+        var nearest: [String: Int] = [:]
         for s in data.spots {
             guard let d = m(s.lines), let p = MapLayers.middle(s.lines) else { continue }
             if s.kind != .boende {
@@ -202,8 +204,12 @@ struct MapLayers {
                 markers.append(MapMarker(id: id, layer: .parkering, title: s.name, sub: s.priceText, m: d, e: p.e, n: p.n))
             }
             if let zone = s.zone {
-                markers.append(MapMarker(id: "z:\(s.id)", layer: .boende, title: "\(zone), \(s.name)", sub: "Boendeparkering", m: d, e: p.e, n: p.n, label: zone))
                 stripe("z:\(s.id)", .boende, s.lines)
+                let key = zone + "|" + s.name
+                if let old = nearest[key], old <= d { continue }
+                if nearest[key] != nil { markers.removeAll { $0.layer == .boende && $0.title == "\(zone), \(s.name)" } }
+                nearest[key] = d
+                markers.append(MapMarker(id: "z:\(s.id)", layer: .boende, title: "\(zone), \(s.name)", sub: "Boendeparkering", m: d, e: p.e, n: p.n, label: zone))
             }
         }
         for c in near.cleaning {
@@ -425,7 +431,8 @@ struct ReportMapView: View {
                     ClusterBadge(cluster: c, selected: selected == c.id)
                 }
             }
-            .annotationTitles(selected == c.id && c.markers.count == 1 ? .visible : .hidden)
+            // Namnet står i rutan under kartan.
+            .annotationTitles(.hidden)
             .tag(c.id)
         }
     }
@@ -636,21 +643,14 @@ struct FullMapView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                MapFilterBar(available: MapLayer.available(K, info: model.mapInfo)) { filter = true }
-                Group {
-                    if let layers, detailShown(layers) {
-                        detail(layers, K)
-                    } else if user.map.on.isEmpty {
-                        Text("Inget är valt. Välj vad kartan ska visa.").font(BCFont.small).foregroundStyle(Theme.muted)
-                    } else {
-                        Text(model.mapTileFailed && !user.map.on.isDisjoint(with: MapLayer.tiled)
-                             ? "Kartlagren under Miljö och risk kunde inte hämtas."
-                             : "Tryck på en markering eller en yta för att läsa mer. En siffra samlar flera markeringar.")
-                            .font(BCFont.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                    SourceText("Karta från Apple Maps. Avstånd fågelvägen från adresspunkten. Ytor och linjer är ungefärliga. Källan för varje lager står i filtret.")
+                if let layers, detailShown(layers) {
+                    detail(layers, K).padding(.horizontal, 16)
+                } else if let hint {
+                    Text(hint).font(BCFont.small).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
+                MapFilterBar(available: MapLayer.available(K, info: model.mapInfo)) { filter = true }
+                    .padding(.horizontal, 6)
             }
             .padding(.vertical, 14)
             .background(Theme.card.opacity(0.96), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
@@ -685,6 +685,13 @@ struct FullMapView: View {
         }
     }
 
+    /// Bara när något behöver sägas, så att kartan får så mycket plats som möjligt.
+    private var hint: String? {
+        if user.map.on.isEmpty { return "Välj vad kartan ska visa." }
+        if model.mapTileFailed, !user.map.on.isDisjoint(with: MapLayer.tiled) { return "Kartlagren under Risker kunde inte hämtas." }
+        return nil
+    }
+
     /// Antal markeringar per lager, till filtret.
     private var counts: [MapLayer: Int] {
         Dictionary((layers?.markers ?? []).map { ($0.layer, 1) }, uniquingKeysWith: +)
@@ -714,7 +721,6 @@ struct FullMapView: View {
                 }
             }
         }
-        Hairline()
     }
 
     private func head(_ m: MapMarker) -> some View {
@@ -815,45 +821,41 @@ struct MapLoader: ViewModifier {
 
 // MARK: - Filter
 
-/// En rad med grupper att slå av och på, och en knapp till alla lager.
+/// Grupperna som knappar i en rad, så att alla syns samtidigt på en mobil. Sist en knapp till alla lager.
 struct MapFilterBar: View {
     let available: [MapLayer]
     let open: () -> Void
     @Environment(UserStore.self) private var user
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button(action: open) {
-                    Label("Filter", systemImage: "slider.horizontal.3").modifier(Chip(on: false))
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(MapGroup.allCases.filter { !Set($0.layers).isDisjoint(with: available) }) { g in
+                let on = !user.map.on.intersection(available).isDisjoint(with: g.layers)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { user.map.toggle(g, available: available) }
+                } label: {
+                    item(g.short, g.symbol, on ? g.color : nil)
                 }
-                .accessibilityHint("Visar alla lager på kartan")
-                ForEach(MapGroup.allCases.filter { !Set($0.layers).isDisjoint(with: available) }) { g in
-                    let on = !user.map.on.intersection(available).isDisjoint(with: g.layers)
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { user.map.toggle(g, available: available) }
-                    } label: {
-                        Label(g.title, systemImage: g.symbol).modifier(Chip(on: on, color: g.color))
-                    }
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
+                .accessibilityLabel(g.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
+            Button(action: open) { item("Filter", "slider.horizontal.3", nil) }
+                .accessibilityHint("Visar alla lager på kartan")
         }
+        .buttonStyle(.plain)
     }
 
-    private struct Chip: ViewModifier {
-        let on: Bool
-        var color: Color = Theme.dark
-
-        func body(content: Content) -> some View {
-            content
-                .font(BCFont.semibold(14))
-                .foregroundStyle(on ? Color.white : Theme.text)
-                .padding(.horizontal, 13).padding(.vertical, 9)
-                .background(on ? color : Theme.subtle, in: Capsule())
+    private func item(_ title: String, _ symbol: String, _ color: Color?) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(color == nil ? Theme.muted : Color.white)
+                .frame(width: 42, height: 42)
+                .background(color ?? Theme.subtle, in: Circle())
+            Text(title).font(BCFont.medium(12, .caption)).foregroundStyle(color == nil ? Theme.muted : Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.8)
         }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 }
 
@@ -885,6 +887,8 @@ struct MapFilterSheet: View {
                         let list = g.layers.filter(available.contains)
                         if !list.isEmpty { group(g, list) }
                     }
+                    Text("En siffra på kartan samlar flera markeringar. Karta från Apple Maps. Avstånd fågelvägen från adresspunkten. Ytor och linjer är ungefärliga.")
+                        .font(BCFont.caption).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 20).padding(.bottom, 30)
             }

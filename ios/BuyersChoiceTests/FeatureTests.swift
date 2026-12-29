@@ -200,13 +200,12 @@ final class MapTests: XCTestCase {
 
     func testChoiceRemembersGroup() {
         var x = MapChoice()
+        XCTAssertEqual(MapGroup.allCases.filter { x.isOn($0) }, [.bygge], "Bara en grupp från början")
         let all = MapLayer.allCases
         XCTAssertFalse(x.isOn(.risk))
         x.toggle(.risk, available: all)
-        XCTAssertTrue(x.on.isSuperset(of: [.oversvamning, .skyfall, .ebh]))
-        XCTAssertFalse(x.on.contains(.buller))
+        XCTAssertEqual(x.on.intersection(MapGroup.risk.layers), [.oversvamning, .skyfall])
         x.toggle(MapLayer.skyfall)
-        x.toggle(MapLayer.ebh)
         x.toggle(.risk, available: all)
         XCTAssertFalse(x.isOn(.risk))
         x.toggle(.risk, available: all)

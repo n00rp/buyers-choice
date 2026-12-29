@@ -14,8 +14,8 @@ enum MapLayer: String, CaseIterable, Identifiable {
     static let tiled: Set<MapLayer> = [.oversvamning, .skyfall, .buller, .ebh, .strandskydd, .ri_kultur]
     var isTiled: Bool { MapLayer.tiled.contains(self) }
 
-    /// Det som visas tills användaren har valt själv.
-    static let standard: Set<MapLayer> = [.planerat, .planarbete, .bygglov, .skola, .forskola, .butik, .hallplats]
+    /// Det som visas tills användaren har valt själv. Bara en grupp, så att kartan är lätt att läsa på en mobil.
+    static let standard: Set<MapLayer> = [.planerat, .planarbete, .bygglov]
 
     /// Vilka lager som finns för en kommun. Rutornas lager står i karta/lager.json.
     static func available(_ K: Kommun, info: MapInfo?) -> [MapLayer] {
@@ -53,8 +53,19 @@ enum MapGroup: String, CaseIterable, Identifiable {
     var first: [MapLayer] {
         switch self {
         case .parkering: return [.parkering, .boende]
-        case .risk: return [.oversvamning, .skyfall, .ebh]
+        case .risk: return [.oversvamning, .skyfall]
         default: return layers
+        }
+    }
+
+    /// Kort namn under knappen på kartan.
+    var short: String {
+        switch self {
+        case .bygge: return "Planer"
+        case .vardag: return "Service"
+        case .parkering: return "Parkering"
+        case .risk: return "Risker"
+        case .polis: return "Polis"
         }
     }
 
